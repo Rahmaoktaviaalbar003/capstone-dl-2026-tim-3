@@ -1,0 +1,99 @@
+{
+  "best_run": {
+    "run_id": "HP-01-sgd-1e-2",
+    "seed": 1,
+    "strategi": "partial",
+    "bobot_awal": "ImageNet1K_V1",
+    "optimizer": "sgd",
+    "lr": 0.01,
+    "batch": 16,
+    "weight_decay": 0.0001,
+    "augmentasi": "tanpa",
+    "patience": 6,
+    "epoch_jalan": 10,
+    "epoch_terbaik": 9,
+    "n_update": 100,
+    "parameter_total": 11177538,
+    "parameter_terlatih": 8394754,
+    "train_loss": 0.2158,
+    "train_acc": 1.0,
+    "val_loss": 0.8275,
+    "val_acc": 0.75,
+    "val_macro_f1": 0.6667,
+    "val_recall": 0.5,
+    "val_fah": 600.0,
+    "gap": 0.6117,
+    "detik_per_epoch": 10.66,
+    "runtime_s": 106.64
+  },
+  "best_strategy_4run": "partial",
+  "best_hp": {
+    "run_id": "HP-01-sgd-1e-2",
+    "seed": 1,
+    "strategi": "partial",
+    "bobot_awal": "ImageNet1K_V1",
+    "optimizer": "sgd",
+    "lr": 0.01,
+    "batch": 16,
+    "weight_decay": 0.0001,
+    "augmentasi": "tanpa",
+    "patience": 6,
+    "epoch_jalan": 10,
+    "epoch_terbaik": 9,
+    "n_update": 100,
+    "parameter_total": 11177538,
+    "parameter_terlatih": 8394754,
+    "train_loss": 0.2158,
+    "train_acc": 1.0,
+    "val_loss": 0.8275,
+    "val_acc": 0.75,
+    "val_macro_f1": 0.6667,
+    "val_recall": 0.5,
+    "val_fah": 600.0,
+    "gap": 0.6117,
+    "detik_per_epoch": 10.66,
+    "runtime_s": 106.64
+  },
+  "confusion_matrix_val": [
+    [
+      20,
+      4
+    ],
+    [
+      4,
+      4
+    ]
+  ],
+  "top5_wrong_val": [
+    {
+      "val_idx": 16,
+      "y_true": 0,
+      "y_pred": 1,
+      "confidence": 0.9774
+    },
+    {
+      "val_idx": 22,
+      "y_true": 1,
+      "y_pred": 0,
+      "confidence": 0.9446
+    },
+    {
+      "val_idx": 9,
+      "y_true": 0,
+      "y_pred": 1,
+      "confidence": 0.9263
+    },
+    {
+      "val_idx": 14,
+      "y_true": 1,
+      "y_pred": 0,
+      "confidence": 0.9261
+    },
+    {
+      "val_idx": 21,
+      "y_true": 1,
+      "y_pred": 0,
+      "confidence": 0.9142
+    }
+  ]
+}

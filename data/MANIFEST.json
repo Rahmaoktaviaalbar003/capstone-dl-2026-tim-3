@@ -1,12 +1,20 @@
 {
+<<<<<<< HEAD
+  "sumber": "Rekaman eksperimen Tim 3 (sesi-20261116-150602 & web-20261116-150607-e313)",
+=======
   "sumber": "Data primer eksperimen Tim 3 (Kata bangun 'Halo Meja')",
+>>>>>>> 928e53d7e94446e29d624d7adba1a2d78e7b1b67
   "berkas": [
     "data/tim03_sesi-20261116-150602.tar.gz",
     "data/tim03_web-20261116-150607-e313.tar"
   ],
+<<<<<<< HEAD
+  "catatan": "256 kondisi (8 peserta P01-P08 x 4 ucapan x 2 kipas x 4 ulangan), audio 48 kHz -> 16 kHz, log-mel 64 pita 1 detik"
+=======
   "catatan": "Arsip sesi eksperimen dan rekaman audio web Tim 3 (16 Nov 2026)",
   "sesi": "sesi-20261116-150602",
   "label_csv": "data/sesi-20261116-150602/label.csv",
   "label_sha256": "850aa23a5ac6dcee4fbc4529ce714b89e6cdfb3de143745c7ed0e99f0f61c544",
   "data_hash": "3630886cc3b357c2dd05e21ffcb820f3"
+>>>>>>> 928e53d7e94446e29d624d7adba1a2d78e7b1b67
 }
