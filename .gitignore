@@ -1,6 +1,8 @@
-# dataset kasus tim tidak di-commit; hanya manifesnya
+# Data mentah disimpan lokal. Lacak manifes dan hasil pemeriksaan mutu.
 data/*
 !data/MANIFEST.json
+!data/CATATAN-SESI.md
+!data/ARUS-KIPAS.svg
 *.pt
 *.pth
 *.ckpt

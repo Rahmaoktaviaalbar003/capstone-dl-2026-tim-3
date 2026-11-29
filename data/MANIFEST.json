@@ -4,5 +4,9 @@
     "data/tim03_sesi-20261116-150602.tar.gz",
     "data/tim03_web-20261116-150607-e313.tar"
   ],
-  "catatan": "Arsip sesi eksperimen dan rekaman audio web Tim 3 (16 Nov 2026)"
+  "catatan": "Arsip sesi eksperimen dan rekaman audio web Tim 3 (16 Nov 2026)",
+  "sesi": "sesi-20261116-150602",
+  "label_csv": "data/sesi-20261116-150602/label.csv",
+  "label_sha256": "850aa23a5ac6dcee4fbc4529ce714b89e6cdfb3de143745c7ed0e99f0f61c544",
+  "data_hash": "3630886cc3b357c2dd05e21ffcb820f3"
 }
