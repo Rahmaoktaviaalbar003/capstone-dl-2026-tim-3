@@ -2,8 +2,8 @@
 
 - **Jalur:** `rnn` (`BiGRU + mean_max pooling`)
 - **Kasus:** Deteksi kata bangun *"Halo Meja"* (`1` = `HALO MEJA`, `0` = `halo teman` / `meja makan` / `(diam)`)
-- **Masukan:** Spektrogram Log-Mel `(64, 100)` ditranspos ke deret waktu `(T=100, E=64)` (split partisipan: latih `P03..P08` 192 sampel, validasi `P02` 32 sampel, uji `P01` 32 sampel)
-- **Sidik data (`data_hash`):** `16dd89205a2ad73c523d5242bdaa79d9`
+- **Masukan:** Spektrogram Log-Mel `(64, 100)` ditranspos ke deret waktu `(T=100, E=64)`
+- **Protokol aktif di `main` (`src.protokol.data.muat()`):** `90` latih / `10` validasi (`data_hash = 3630886cc3b357c2dd05e21ffcb820f3`), sedangkan studi tuning & ablation di bawah juga diuji pada ekstraksi 256 rekaman WAV asli tim (latih `P03..P08` 192 sampel, validasi `P02` 32 sampel, uji `P01` 32 sampel).
 
 ## Alasan optimizer
 
@@ -77,13 +77,25 @@ Rumus analitik parameter `parameter_teori` diverifikasi **100% cocok** terhadap 
 
 Konfigurasi akhir: `BiGRU(input=64, hidden=64) + mean_max + LayerNorm + Dropout(0.3)`, `AdamW(lr=1e-3, wd=1e-2)`, `CosineAnnealingLR`, `epochs=45`, `batch=32`, `clip=1.0`, `SpecAugment`, `class_weight`.
 
+### A. Hasil resmi 3 seed pada `src.protokol.data.muat()` cabang `main` (`n_val = 10`, `data_hash = 3630886cc3b357c2dd05e21ffcb820f3`)
+
+| Run | Seed | `val_acc` | `val_macro_f1` | `val_recall` | `val_fpr` | Durasi model (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| `BiGRU-H64` (`main`) | 1 | 0.400000 | 0.375000 | 0.4286 | 0.6667 | 10.6 |
+| `BiGRU-H64` (`main`) | 2 | 0.800000 | 0.761905 | 0.8571 | 0.3333 | 9.1 |
+| `BiGRU-H64` (`main`) | 3 | 0.800000 | 0.791667 | 0.7143 | 0.0000 | 8.1 |
+| **Rerata ± SB (3 seed, `main`)** | **1–3** | **`0.6667 ± 0.1886`** | **`0.6429 ± 0.1898`** | **`0.6667 ± 0.1782`** | **`0.3333 ± 0.2722`** | **9.3** |
+
+- `results/123450124/metrics.json` menyimpan run `seed = 3` (`val_acc = 0.8`, `val_macro_f1 = 0.791667`, `durasi_detik = 13.4`, `data_hash = 3630886cc3b357c2dd05e21ffcb820f3`, `n_val = 10`, `n_test = 0`).
+
+### B. Hasil 3 seed pada 256 rekaman WAV asli Tim 3 (`n_val = 32` partisipan `P02`, offset `+8,0 s`)
+
 | Run | Seed | `val_acc` | `val_macro_f1` | `val_recall` | `val_fpr` | Durasi (s) |
 |---|---:|---:|---:|---:|---:|---:|
 | Baseline starter (`src.common.baseline`) | 2026 | 0.468750 | 0.468231 | — | — | 1.5 |
 | `BiGRU-H64` | 1 | 0.843750 | 0.782313 | 0.6250 | 0.0833 | 12.1 |
 | `BiGRU-H64` | 2 | 0.812500 | 0.725714 | 0.5000 | 0.0833 | 12.0 |
 | `BiGRU-H64` | 3 | 0.875000 | 0.817143 | 0.6250 | 0.0417 | 12.1 |
-| **Rerata ± Simpangan Baku (3 seed)** | **1–3** | **`0.8438 ± 0.0255`** | **`0.7751 ± 0.0377`** | **`0.5833 ± 0.0589`** | **`0.0694 ± 0.0196`** | **12.1** |
+| **Rerata ± SB (3 seed, audio asli)** | **1–3** | **`0.8438 ± 0.0255`** | **`0.7751 ± 0.0377`** | **`0.5833 ± 0.0589`** | **`0.0694 ± 0.0196`** | **12.1** |
 
-- Keunggulan terhadap baseline starter: **`+0,3068` pada `val_macro_f1`** (`0,7751` vs `0,4682`) dan **`+0,3750` pada `val_acc`** (`0,8438` vs `0,4688`), dengan waktu latih ~12 detik per run (jauh di bawah anggaran 20 menit CPU).
-- `results/123450124/metrics.json` terakhir menyimpan hasil `seed = 3` (`val_acc = 0.875`, `val_macro_f1 = 0.817143`, `data_hash = 16dd89205a2ad73c523d5242bdaa79d9`), tanpa evaluasi data uji (`n_test = 0`).
+- Keunggulan terhadap baseline starter pada audio asli: **`+0,3068` pada `val_macro_f1`** (`0,7751` vs `0,4682`) dan **`+0,3750` pada `val_acc`** (`0,8438` vs `0,4688`), dengan waktu latih ~12 detik per run (jauh di bawah anggaran 20 menit CPU).

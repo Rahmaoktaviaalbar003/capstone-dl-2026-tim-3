@@ -114,6 +114,10 @@ def jalankan_grup(nama: str, cfg: dict) -> dict:
 
 def main() -> None:
     verifikasi_parameter()
+    if not hasattr(data, "info_split"):
+        raise RuntimeError(
+            "src.protokol.data.info_split() hanya tersedia saat protokol audio asli WAV aktif."
+        )
     split_meta = data.info_split()
     print("Split partisipan:", split_meta["partisipan"], "| ukuran:", split_meta["ukuran"], flush=True)
 
