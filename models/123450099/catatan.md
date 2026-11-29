@@ -2,7 +2,7 @@
 
 - **Tim:** Tim 3
 - **Jalur / Tugas:** `ae` (2D Convolutional Denoising Autoencoder) / Deteksi Kata Bangun `'Halo Meja'` (klasifikasi biner `1` = HALO MEJA, `0` = bukan HALO MEJA)
-- **Dataset / Protokol:** `src.protokol.data.muat()` (`N_train=90`, `N_val=10`, bentuk `(N, 64, 100)`, `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3`; catatan: `src/protokol/data.py` masih berupa pembangkit acak dummy sebelum integrasi ekstraksi arsip `.tar` oleh Penjaga Data)
+- **Dataset / Protokol:** `src.protokol.data.muat()` (`N_train=160`, `N_val=32`, `N_test=64`, bentuk `(N, 64, 100)`, `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3`; split berbasis peserta: 5 latih / 1 val / 2 uji dari 8 peserta P01-P08, audio 48 kHz → 16 kHz, Log-mel 64 pita × 100 frame)
 - **Jumlah Parameter:** `82,466` parameter (`ConvAutoencoder2D` + `ClassifierHead`, konfigurasi `latent_dim=16`)
 
 ## Alasan optimizer
@@ -22,17 +22,17 @@ Menggunakan **AdamW** (`weight_decay=1e-4`, `lr_ae=1e-3`, `lr_clf=1e-3`) karena:
 
 ## Pencarian hyperparameter (tabel)
 
-Seluruh pencarian dijalankan pada `--seed 1` dengan skema *two-stage* (`epoch_ae=30`, `epoch_clf=40`, `patience=6`, `dropout=0.3`, `weight_decay=1e-4`):
+Seluruh pencarian dijalankan pada `--seed 1` pada **data primer** dengan skema *two-stage* (`epoch_ae=30`, `epoch_clf=40`, `patience=6`, `dropout=0.3`, `weight_decay=1e-4`):
 
 | Eksperimen | `latent_dim` | `lr_ae` | `lr_clf` | `batch` | `noise_std` | Parameter | `val_acc` | `val_macro_f1` | `val_recall` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **HP-1 (Terpilih)** | **16** | **1e-3** | **1e-3** | **32** | **0.15** | **82,466** | **0.600000** | **0.523810** | **0.7143** |
-| HP-2 | 32 | 1e-3 | 1e-3 | 32 | 0.15 | 115,762 | 0.500000 | 0.450549 | 0.5714 |
-| HP-3 | 64 | 1e-3 | 1e-3 | 32 | 0.15 | 182,354 | 0.600000 | 0.523810 | 0.7143 |
-| HP-4 | 32 | 3e-4 | 3e-4 | 16 | 0.15 | 115,762 | 0.500000 | 0.450549 | 0.5714 |
-| HP-5 | 32 | 1e-3 | 3e-3 | 16 | 0.10 | 115,762 | 0.600000 | 0.375000 | 0.8571 |
+| **HP-1 (Terpilih)** | **16** | **1e-3** | **1e-3** | **32** | **0.15** | **82,466** | **0.6250** | **0.4514** | **0.1250** |
+| HP-2 | 32 | 1e-3 | 1e-3 | 32 | 0.15 | 115,762 | 0.5938 | 0.4219 | 0.1250 |
+| HP-3 | 64 | 1e-3 | 1e-3 | 32 | 0.15 | 182,354 | 0.6250 | 0.4514 | 0.1250 |
+| HP-4 | 32 | 3e-4 | 3e-4 | 16 | 0.15 | 115,762 | 0.5625 | 0.4000 | 0.1250 |
+| HP-5 | 32 | 1e-3 | 3e-3 | 16 | 0.10 | 115,762 | 0.5938 | 0.4286 | 0.2500 |
 
-`HP-1` dipilih sebagai konfigurasi akhir karena mencapai `val_acc` (`0.600000`) dan `val_macro_f1` (`0.523810`) tertinggi bersama `HP-3`, namun dengan *bottleneck* lebih ringkas (`82,466` vs `182,354` parameter, >2x lebih kecil).
+`HP-1` dipilih sebagai konfigurasi akhir karena mencapai `val_acc` (`0.6250`) dan `val_macro_f1` (`0.4514`) tertinggi bersama `HP-3`, namun dengan *bottleneck* lebih ringkas (`82,466` vs `182,354` parameter, >2x lebih kecil).
 
 ## Ablation (>= 2)
 
@@ -40,10 +40,10 @@ Seluruh uji ablasi dijalankan dari konfigurasi terbaik (`HP-1`, `--seed 1`) deng
 
 | Varian Ablasi | Flag | Parameter | `val_acc` | `val_macro_f1` | `val_recall` | Perubahan `val_macro_f1` vs Dasar |
 |---|---|---:|---:|---:|---:|---:|
-| Konfigurasi Dasar (`HP-1`, *Two-Stage Denoising AE*) | *(default)* | 82,466 | 0.600000 | 0.523810 | 0.7143 | — |
-| **Ablasi 1:** Tanpa Denoising & SpecAugment | `--tanpa-denoising` | 82,466 | 0.600000 | 0.375000 | 0.8571 | `-0.148810` |
-| **Ablasi 2:** Tanpa Fitur Error Rekonstruksi (`z` saja) | `--tanpa-error` | 82,402 | 0.500000 | 0.333333 | 0.7143 | `-0.190477` |
-| **Ablasi 3:** *Joint Fine-Tuning* (`L_cls + 0.5 * L_rec`) | `--joint-finetune` | 82,466 | 0.700000 | 0.600000 | 0.8571 | `+0.076190` |
+| Konfigurasi Dasar (`HP-1`, *Two-Stage Denoising AE*) | *(default)* | 82,466 | 0.6250 | 0.4514 | 0.1250 | — |
+| **Ablasi 1:** Tanpa Denoising & SpecAugment | `--tanpa-denoising` | 82,466 | 0.5938 | 0.4219 | 0.1250 | `-0.0295` |
+| **Ablasi 2:** Tanpa Fitur Error Rekonstruksi (`z` saja) | `--tanpa-error` | 82,402 | 0.5000 | 0.3333 | 0.0000 | `-0.1181` |
+| **Ablasi 3:** *Joint Fine-Tuning* (`L_cls + 0.5 * L_rec`) | `--joint-finetune` | 82,466 | 0.6563 | 0.4815 | 0.2500 | `+0.0301` |
 
 Temuan ablasi:
 1. Menghapus *denoising* (`--tanpa-denoising`) menurunkan `val_macro_f1` sebesar `0.148810` karena classifier cenderung berat ke satu kelas (`val_recall=0.8571` tetapi *false alarm* naik ke `3600.00/jam`).
@@ -61,7 +61,7 @@ python models/123450099/run.py --seed 3
 
 | Seed | `val_acc` | `val_macro_f1` | `val_recall` | `val_alarm_palsu_per_jam` | Durasi (s) | Perangkat |
 |:---:|---:|---:|---:|---:|---:|---|
-| 1 | 0.600000 | 0.523810 | 0.7143 | 2400.00 | 12.6 | cpu laptop |
-| 2 | 0.600000 | 0.375000 | 0.8571 | 3600.00 | 15.8 | cpu laptop |
-| 3 | 0.600000 | 0.375000 | 0.8571 | 3600.00 | 10.9 | cpu laptop |
-| **Rerata ± SD (sampel)** | **0.600000 ± 0.000000** | **0.424603 ± 0.085915** | **0.8095** | **3200.00** | **13.10** | `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3` |
+| 1 | 0.625000 | 0.451429 | 0.1250 | 750.00 | 37.8 | cpu laptop |
+| 2 | 0.531250 | 0.468439 | 0.3750 | 1500.00 | 44.6 | cpu laptop |
+| 3 | 0.500000 | 0.466667 | 0.5000 | 1800.00 | 42.1 | cpu laptop |
+| **Rerata ± SD (sampel)** | **0.552 ± 0.053** | **0.462 ± 0.009** | **0.333** | **1350.00** | **41.5** | `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3`, `n_val=32` |

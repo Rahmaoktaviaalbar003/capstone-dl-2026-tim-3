@@ -1,25 +1,20 @@
-<<<<<<< HEAD
 """Pemuat data kasus tim 3 (Kata bangun 'Halo Meja') dari rekaman asli di ``data/``."""
-=======
-"""Pemuat data kata bangun Halo Meja untuk Tim 3."""
->>>>>>> 928e53d7e94446e29d624d7adba1a2d78e7b1b67
 from __future__ import annotations
 
 import csv
 import io
-<<<<<<< HEAD
 import math
-=======
->>>>>>> 928e53d7e94446e29d624d7adba1a2d78e7b1b67
 import tarfile
 import wave
 from pathlib import Path
 
 import numpy as np
-<<<<<<< HEAD
-from scipy.signal import resample_poly
-=======
->>>>>>> 928e53d7e94446e29d624d7adba1a2d78e7b1b67
+
+try:
+    from scipy.signal import resample_poly as _resample_poly
+    _HAVE_SCIPY = True
+except ImportError:
+    _HAVE_SCIPY = False
 
 from src.common import manifest, split
 
@@ -72,7 +67,6 @@ def _buat_filterbank_mel(
         naik = (fft_freqs - f_kiri) / max(f_tengah - f_kiri, 1e-8)
         turun = (f_kanan - fft_freqs) / max(f_kanan - f_tengah, 1e-8)
         fb[m] = np.maximum(0.0, np.minimum(naik, turun))
-        # Normalisasi area (Slaney-style) agar energi antar pita seimbang
         enorm = 2.0 / max(f_kanan - f_kiri, 1e-8)
         fb[m] *= enorm
     return fb
@@ -94,6 +88,19 @@ def _log_mel_64(audio_1s: np.ndarray, mel_fb: np.ndarray) -> np.ndarray:
         return log_mel[:, :N_FRAMES]
     pad_t = N_FRAMES - log_mel.shape[1]
     return np.pad(log_mel, ((0, 0), (0, pad_t)), mode="edge")
+
+
+def _resample(sig: np.ndarray, sr_asal: int, sr_tujuan: int) -> np.ndarray:
+    """Resample sinyal dari sr_asal ke sr_tujuan menggunakan scipy bila tersedia."""
+    if sr_asal == sr_tujuan:
+        return sig
+    if _HAVE_SCIPY:
+        g = math.gcd(sr_tujuan, sr_asal)
+        return _resample_poly(sig, sr_tujuan // g, sr_asal // g).astype(np.float32)
+    # Fallback: FFT decimation (zero-phase, anti-aliased)
+    n_tujuan = int(round(len(sig) * sr_tujuan / sr_asal))
+    fft_sig = np.fft.rfft(sig)
+    return np.fft.irfft(fft_sig[: n_tujuan // 2 + 1], n=n_tujuan).astype(np.float32) / (sr_asal / sr_tujuan)
 
 
 def _ambil_potongan(
@@ -120,7 +127,7 @@ def _ambil_potongan(
 
 
 def _ekstrak_window_1s(audio_16k: np.ndarray, is_diam: bool) -> np.ndarray:
-    """Sesuai PROTOKOL.md: buang 1 detik pertama, ambil 1 detik di sekitar puncak energi (tengah untuk diam)."""
+    """Sesuai PROTOKOL.md: buang 1 detik pertama, ambil 1 detik di sekitar puncak energi."""
     sisa = audio_16k[SR_TARGET:]
     if len(sisa) < SR_TARGET:
         sisa = np.pad(sisa, (0, SR_TARGET - len(sisa)), mode="constant")
@@ -129,7 +136,6 @@ def _ekstrak_window_1s(audio_16k: np.ndarray, is_diam: bool) -> np.ndarray:
         awal = (len(sisa) - SR_TARGET) // 2
         return sisa[awal : awal + SR_TARGET]
 
-    # Hitung energi jangka pendek (frame 50 ms, langkah 10 ms) untuk mencari puncak suara
     win_len = int(0.05 * SR_TARGET)  # 800 sampel
     hop = int(0.01 * SR_TARGET)      # 160 sampel
     if len(sisa) <= win_len:
@@ -153,8 +159,13 @@ def _bangun_dan_simpan_cache() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         f_lbl = ts.extractfile("sesi-20261116-150602/label.csv")
         labels = list(csv.DictReader(io.TextIOWrapper(f_lbl, encoding="utf-8")))
 
+    mel_fb = _buat_filterbank_mel()
+    X_list: list[np.ndarray] = []
+    y_list: list[int] = []
+    p_list: list[str] = []
+
     with tarfile.open(WEB_TAR, "r:") as tw:
-        # audio_index.csv bisa muncul beberapa kali di tar; ambil entri terakhir yang paling lengkap
+        # audio_index.csv bisa muncul beberapa kali di tar; ambil yang paling akhir
         m_idx = [m for m in tw.getmembers() if m.name == "audio_index.csv"][-1]
         aidx = list(csv.DictReader(io.TextIOWrapper(tw.extractfile(m_idx), encoding="utf-8")))
         chunks: list[tuple[float, int, np.ndarray]] = []
@@ -164,24 +175,14 @@ def _bangun_dan_simpan_cache() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
                 pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
             chunks.append((float(row["t_mulai_host"]), sr, pcm))
 
-    mel_fb = _buat_filterbank_mel()
-    X_list: list[np.ndarray] = []
-    y_list: list[int] = []
-    p_list: list[str] = []
-
-    for row in labels:
-        seg, sr_asal = _ambil_potongan(chunks, float(row["t_mulai_host"]), float(row["t_selesai_host"]))
-        if sr_asal != SR_TARGET:
-            g = math.gcd(SR_TARGET, sr_asal)
-            audio_16k = resample_poly(seg, SR_TARGET // g, sr_asal // g).astype(np.float32)
-        else:
-            audio_16k = seg
-
-        ucapan = row["ucapan"].strip()
-        win_1s = _ekstrak_window_1s(audio_16k, is_diam=(ucapan == "(diam)"))
-        X_list.append(_log_mel_64(win_1s, mel_fb))
-        y_list.append(1 if ucapan == "HALO MEJA" else 0)
-        p_list.append(row["partisipan"].strip())
+        for row in labels:
+            seg, sr_asal = _ambil_potongan(chunks, float(row["t_mulai_host"]), float(row["t_selesai_host"]))
+            audio_16k = _resample(seg, sr_asal, SR_TARGET)
+            ucapan = row["ucapan"].strip()
+            win_1s = _ekstrak_window_1s(audio_16k, is_diam=(ucapan == "(diam)"))
+            X_list.append(_log_mel_64(win_1s, mel_fb))
+            y_list.append(1 if ucapan == "HALO MEJA" else 0)
+            p_list.append(row["partisipan"].strip())
 
     X = np.stack(X_list).astype(np.float32)
     y = np.asarray(y_list, dtype=np.int64)
@@ -200,26 +201,32 @@ def _muat_semua() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return _bangun_dan_simpan_cache()
 
 
-<<<<<<< HEAD
-def muat():
-    """Kembalikan (X_train, y_train, X_val, y_val, X_test, y_test) dengan split berbasis peserta."""
+def muat() -> tuple:
+    """Kembalikan (X_train, y_train, X_val, y_val, X_test, y_test) dari rekaman primer.
+
+    Split berbasis peserta: 5 latih (160 kondisi) / 1 validasi (32) / 2 uji (64).
+    """
     X, y, partisipan = _muat_semua()
 
     unik_peserta = np.sort(np.unique(partisipan))
     rng = np.random.default_rng(split.SEED_SPLIT)
     urutan = rng.permutation(unik_peserta)
 
-    # 8 peserta: 5 latih (160), 1 validasi (32), 2 uji (64)
     p_train = set(urutan[:5].tolist())
-    p_val = set(urutan[5:6].tolist())
-    p_test = set(urutan[6:8].tolist())
+    p_val   = set(urutan[5:6].tolist())
+    p_test  = set(urutan[6:8].tolist())
 
     m_tr = np.isin(partisipan, list(p_train))
     m_va = np.isin(partisipan, list(p_val))
     m_te = np.isin(partisipan, list(p_test))
 
     return X[m_tr], y[m_tr], X[m_va], y[m_va], X[m_te], y[m_te]
-=======
+
+
+# ---------------------------------------------------------------------------
+# Fungsi-fungsi pendukung untuk data simulasi (meja.py / sesi sintetis)
+# ---------------------------------------------------------------------------
+
 def _baris(arsip: tarfile.TarFile, nama: str) -> list[dict[str, str]]:
     berkas = arsip.extractfile(nama)
     if berkas is None:
@@ -228,7 +235,7 @@ def _baris(arsip: tarfile.TarFile, nama: str) -> list[dict[str, str]]:
         return list(csv.DictReader(teks))
 
 
-def _audio(buka_wav, indeks, mulai, laju, jumlah_sampel):
+def _audio_sim(buka_wav, indeks, mulai, laju, jumlah_sampel):
     """Baca audio berdasarkan waktu host, termasuk saat melintasi batas WAV."""
     sinyal = np.zeros(jumlah_sampel, dtype=np.float32)
     terisi = np.zeros(len(sinyal), dtype=bool)
@@ -251,7 +258,6 @@ def _audio(buka_wav, indeks, mulai, laju, jumlah_sampel):
         sinyal[awal:akhir_baca] = pcm / 32768.0
         terisi[awal:akhir_baca] = True
 
-    # Pembulatan timestamp bisa menyisakan celah kecil di batas WAV.
     kosong = np.flatnonzero(~terisi)
     if len(kosong) > round(laju * 0.01) or not terisi[0] or not terisi[-1]:
         raise ValueError(f"Rekaman audio tidak lengkap pada t_host {mulai:.4f}.")
@@ -261,7 +267,7 @@ def _audio(buka_wav, indeks, mulai, laju, jumlah_sampel):
     return sinyal
 
 
-def _log_mel(audio: np.ndarray, laju: int) -> np.ndarray:
+def _log_mel_sim(audio: np.ndarray, laju: int) -> np.ndarray:
     panjang = round(0.025 * laju)
     hop = round(0.010 * laju)
     n_fft = 1 << (panjang - 1).bit_length()
@@ -303,8 +309,8 @@ def indeks_grup(grup: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     sisa, uji = split.indeks(len(ids), porsi_val=0.25)
     latih, val = split.indeks(len(sisa), porsi_val=1 / 3)
     indeks_latih = np.flatnonzero(np.isin(anggota, sisa[latih]))
-    indeks_val = np.flatnonzero(np.isin(anggota, sisa[val]))
-    indeks_uji = np.flatnonzero(np.isin(anggota, uji))
+    indeks_val   = np.flatnonzero(np.isin(anggota, sisa[val]))
+    indeks_uji   = np.flatnonzero(np.isin(anggota, uji))
     bagian = (indeks_latih, indeks_val, indeks_uji)
     a, b, c = (set(anggota[idx]) for idx in bagian)
     if a & b or a & c or b & c:
@@ -354,14 +360,14 @@ def _muat_simulasi(sesi: Path):
                 jumlah = round(durasi * LAJU_SIMULASI)
                 if jumlah < LAJU_SIMULASI:
                     raise ValueError("Audio setelah detik pertama kurang dari satu detik.")
-                audio = _audio(buka_wav, indeks, mulai, LAJU_SIMULASI, jumlah)
+                audio = _audio_sim(buka_wav, indeks, mulai, LAJU_SIMULASI, jumlah)
                 diam = baris["ucapan"].strip().casefold() == "(diam)"
                 jendela = potong_jendela(audio, diam)
         except (OSError, ValueError, EOFError, wave.Error) as galat:
             identitas = baris.get("kondisi", baris.get("no", "?"))
             raise ValueError(f"Kondisi {identitas}: {galat}") from galat
 
-        fitur.append(_log_mel(jendela[None], LAJU_SIMULASI))
+        fitur.append(_log_mel_sim(jendela[None], LAJU_SIMULASI))
 
     X = np.asarray(fitur, dtype=np.float32)
     y = np.array(
@@ -370,56 +376,11 @@ def _muat_simulasi(sesi: Path):
     )
     latih, val, uji = indeks_grup([r["partisipan"].strip() for r in label])
     mean = X[latih].mean(axis=(0, 1, 3), keepdims=True)
-    std = X[latih].std(axis=(0, 1, 3), keepdims=True).clip(min=1e-6)
+    std  = X[latih].std(axis=(0, 1, 3), keepdims=True).clip(min=1e-6)
     X = (X - mean) / std
     return X[latih], y[latih], X[val], y[val], X[uji], y[uji]
 
 
 def muat_arsip():
-    """Muat arsip sesi asli melalui manifest."""
-    sesi, web = manifest.baca()["berkas"]
-    with tarfile.open(manifest.AKAR / sesi, "r:gz") as arsip:
-        label = _baris(arsip, "sesi-20261116-150602/label.csv")
-
-    fitur = []
-    with tarfile.open(manifest.AKAR / web, "r:") as arsip:
-        indeks = _baris(arsip, "audio_index.csv")
-        laju, = {int(baris["sample_rate"]) for baris in indeks}
-        for baris in label:
-            mulai = float(baris["t_mulai_host"]) + MARGIN_DETIK
-            if mulai + CUPLIKAN > float(baris["t_selesai_host"]):
-                raise ValueError(f"Interval kondisi {baris['no']} terlalu pendek.")
-            audio = _audio(
-                lambda nama: arsip.extractfile(f"audio/{nama}"),
-                indeks,
-                mulai,
-                laju,
-                CUPLIKAN * laju,
-            )
-            fitur.append(_log_mel(audio.reshape(CUPLIKAN, laju), laju))
-
-    X = np.asarray(fitur, dtype=np.float32)
-    y = np.array(
-        [r["ucapan"].strip().casefold() == "halo meja" for r in label],
-        dtype=np.int64,
-    )
-    partisipan, grup = np.unique([r["partisipan"] for r in label], return_inverse=True)
-    _, grup_val = split.indeks(len(partisipan), porsi_val=0.25)
-    val = np.isin(grup, grup_val)
-    return X[~val], y[~val], X[val], y[val], None, None
-
-
-def muat(folder_sesi: str | Path | None = None):
-    """Muat folder sesi, atau gunakan data sintetis bawaan."""
-    if folder_sesi is not None:
-        return _muat_simulasi(Path(folder_sesi))
-
-    rng = np.random.RandomState(2026)
-    X = rng.randn(100, PITA_MEL, 100).astype(np.float32)
-    y = rng.randint(0, 2, size=100).astype(np.int64)
-    latih, val = split.indeks(len(X))
-
-    X_uji = rng.randn(20, PITA_MEL, 100)
-    y_uji = rng.randint(0, 2, size=20).astype(np.int64)
-    return X[latih], y[latih], X[val], y[val], X_uji, y_uji
->>>>>>> 928e53d7e94446e29d624d7adba1a2d78e7b1b67
+    """Alias ke muat() untuk kompatibilitas — membaca arsip primer yang sama."""
+    return muat()
