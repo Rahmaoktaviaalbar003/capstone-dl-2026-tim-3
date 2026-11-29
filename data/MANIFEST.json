@@ -1,5 +1,24 @@
 {
-  "sumber": "https://… (tautan dataset dari kartu Kasus tim di Workbench)",
-  "berkas": ["data/latih.csv"],
-  "catatan": "Isi pada Sprint 0: versi/tanggal unduh, jumlah baris, dan perubahan (bila ada). Berkas data sendiri tidak di-commit."
+  "sumber": "Rekaman eksperimen primer Tim 3 — Meja 5 Volt (sesi-20261116-150602 & web-20261116-150607-e313)",
+  "berkas": [
+    "data/sesi-20261116-150602/label.csv",
+    "data/audio_index(15).csv",
+    "data/audio/audio-0001.wav",
+    "data/audio/audio-0002.wav",
+    "data/audio/audio-0003.wav",
+    "data/audio/audio-0004.wav",
+    "data/audio/audio-0005.wav",
+    "data/audio/audio-0006.wav",
+    "data/audio/audio-0007.wav",
+    "data/audio/audio-0008.wav",
+    "data/audio/audio-0009.wav",
+    "data/audio/audio-0010.wav",
+    "data/audio/audio-0011.wav",
+    "data/audio/audio-0012.wav",
+    "data/audio/audio-0013.wav",
+    "data/audio/audio-0014.wav",
+    "data/audio/audio-0015.wav",
+    "data/audio/audio-0016.wav"
+  ],
+  "catatan": "256 kondisi (8 partisipan P01-P08 x 4 ucapan x 2 kipas x 4 ulangan), audio mono PCM 16-bit 48 kHz; dipraproses ke 16 kHz Log-Mel 64 pita x 100 frame."
 }
