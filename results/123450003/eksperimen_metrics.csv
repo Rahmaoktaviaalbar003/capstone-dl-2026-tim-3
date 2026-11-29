@@ -1,0 +1,12 @@
+run_id,seed,strategi,bobot_awal,optimizer,lr,batch,weight_decay,augmentasi,patience,epoch_jalan,epoch_terbaik,n_update,parameter_total,parameter_terlatih,train_loss,train_acc,val_loss,val_acc,val_macro_f1,val_recall,val_fah,gap,detik_per_epoch,runtime_s
+M06-from-scratch,1,scratch,random,adamw,0.0005,16,0.0001,ringan,6,8,7,80,11177538,11177538,0.1727,0.9875,1.1015,0.5938,0.434,0.125,900.0,0.9288,29.53,236.27
+M06-frozen-backbone,1,frozen,ImageNet1K_V1,adamw,0.0005,16,0.0001,ringan,6,8,7,80,11177538,1026,0.6663,0.75,0.6824,0.75,0.4286,0.0,0.0,0.0162,11.98,95.85
+M06-partial-layer4,1,partial,ImageNet1K_V1,adamw,0.0001,16,0.0001,ringan,6,8,8,80,11177538,8394754,0.2144,1.0,0.6321,0.7188,0.6082,0.375,600.0,0.4177,13.12,104.94
+M06-full-finetune,1,full,ImageNet1K_V1,adamw,5e-05,16,0.0001,ringan,6,8,6,80,11177538,11177538,0.1948,1.0,0.7732,0.75,0.5259,0.125,150.0,0.5784,25.3,202.37
+HP-01-sgd-1e-2,1,partial,ImageNet1K_V1,sgd,0.01,16,0.0001,tanpa,6,10,9,100,11177538,8394754,0.2158,1.0,0.8275,0.75,0.6667,0.5,600.0,0.6117,10.66,106.64
+HP-02-adam-2e-4-b16,1,partial,ImageNet1K_V1,adam,0.0002,16,0.0001,ringan,6,10,8,100,11177538,8394754,0.1607,1.0,0.6795,0.6562,0.5883,0.5,1050.0,0.5188,11.66,116.57
+HP-03-adamw-1e-4-b16,1,partial,ImageNet1K_V1,adamw,0.0001,16,0.0001,ringan,6,10,10,100,11177538,8394754,0.1821,1.0,0.6317,0.6562,0.5594,0.375,900.0,0.4497,12.89,128.95
+HP-04-adamw-1e-4-b32,1,partial,ImageNet1K_V1,adamw,0.0001,32,0.0001,ringan,6,7,1,35,11177538,8394754,0.6499,0.7438,0.6852,0.75,0.4286,0.0,0.0,0.0353,11.82,82.76
+ABL-tanpa-augmentasi,1,partial,ImageNet1K_V1,sgd,0.01,16,0.0001,tanpa,6,10,9,100,11177538,8394754,0.2158,1.0,0.8275,0.75,0.6667,0.5,600.0,0.6117,10.93,109.26
+ABL-augmentasi-ringan,1,partial,ImageNet1K_V1,sgd,0.01,16,0.0001,ringan,6,7,1,70,11177538,8394754,0.656,0.6687,0.8078,0.5625,0.5466,0.75,1800.0,0.1517,10.69,74.82
+ABL-augmentasi-agresif,1,partial,ImageNet1K_V1,sgd,0.01,16,0.0001,agresif,6,10,10,100,11177538,8394754,0.6893,0.7562,0.7037,0.75,0.4286,0.0,0.0,0.0144,11.78,117.84

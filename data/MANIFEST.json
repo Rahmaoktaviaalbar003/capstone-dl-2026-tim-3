@@ -1,4 +1,8 @@
 {
-  "sumber": "Simulasi Tim 3",
-  "berkas": ["data/latih.csv"]
+  "sumber": "Rekaman eksperimen Tim 3 (sesi-20261116-150602 & web-20261116-150607-e313)",
+  "berkas": [
+    "data/tim03_sesi-20261116-150602.tar.gz",
+    "data/tim03_web-20261116-150607-e313.tar"
+  ],
+  "catatan": "256 kondisi (8 peserta P01-P08 x 4 ucapan x 2 kipas x 4 ulangan), audio 48 kHz -> 16 kHz, log-mel 64 pita 1 detik"
 }
