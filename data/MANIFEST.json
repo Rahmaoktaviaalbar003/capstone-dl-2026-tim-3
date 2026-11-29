@@ -1,5 +1,8 @@
 {
-  "sumber": "https://… (tautan dataset dari kartu Kasus tim di Workbench)",
-  "berkas": ["data/latih.csv"],
-  "catatan": "Isi pada Sprint 0: versi/tanggal unduh, jumlah baris, dan perubahan (bila ada). Berkas data sendiri tidak di-commit."
+  "sumber": "Data primer eksperimen Tim 3 (Kata bangun 'Halo Meja')",
+  "berkas": [
+    "data/tim03_sesi-20261116-150602.tar.gz",
+    "data/tim03_web-20261116-150607-e313.tar"
+  ],
+  "catatan": "Arsip sesi eksperimen dan rekaman audio web Tim 3 (16 Nov 2026)"
 }
