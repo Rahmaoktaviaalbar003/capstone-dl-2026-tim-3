@@ -20,7 +20,7 @@ Tabel komparasi sementara (batas bawah *baseline* telah tercatat dari `results/b
 | **Baseline** | Pembanding non-*deep learning* (`src/common/baseline.py`) | `0.3` | `0.230769` | - (Non-DL) | - | *Menunggu evaluasi akhir* |
 | **Transfer Learning** (`123450003`) | *Transfer learning / fine-tuning* (`models/123450003/run.py`) | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
 | **CNN dari nol** | Arsitektur *Convolutional Neural Network* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
-| **Autoencoder** | Representasi laten / *Autoencoder* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
+| **Autoencoder** (`123450099`) | 2D Conv Denoising AE (`models/123450099/run.py`, rerata 3 seed) | `0.600000` | `0.424603` | `82,466` | `13.1` | *Menunggu evaluasi akhir* |
 | **RNN / LSTM / GRU** | Model sekuensial rekuren | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
 
 * **Analisis Kesalahan (Baseline):** Tahap pembanding awal (`val_acc` 0.3, `val_macro_f1` 0.230769), model klasik cenderung memprediksi kelas mayoritas sehingga kelas minoritas sering tertukar dan menurunkan skor *macro F1*.
@@ -38,7 +38,7 @@ Jalur *baseline* hanya direkomendasikan sebagai batas bawah acuan (*lower bound*
 | :--- | :--- | :--- | :--- | :--- |
 | Rahma Oktavia Albar | 123450003 | Transfer learning / fine-tuning (+ Baseline) | Analis Utama | Ringkasan, Hasil (Baseline), Analisis |
 | Feby Wulandari | *(isi NIM)* | CNN dari nol | Penjaga Data & Evaluasi | Protokol, Evaluasi Data Uji |
-| Khansa Anyaveda Liyantri | *(isi NIM)* | Autoencoder (representasi) | Integrator | Hasil (Komparasi `run_all.py`), Analisis |
+| Khansa Anyaveda Liyantri | 123450099 | Autoencoder (representasi) | Integrator | Hasil (Komparasi `run_all.py`), Analisis |
 | Muhammad Dzikra | *(isi NIM)* | RNN -> LSTM/GRU | Reproduksi & Demo | Rekomendasi, Pembagian kerja |
 
 Komponen yang tidak tersedia (bila ada): Hasil multi-seed lengkap dari keempat jalur model *deep learning* dan skor `test_acc` akhir belum diisi karena evaluasi data uji hanya dilakukan satu kali pada sprint terakhir.
