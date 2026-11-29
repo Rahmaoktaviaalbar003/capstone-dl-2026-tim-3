@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
+import json
 import sys
 import time
 from pathlib import Path
@@ -14,7 +14,8 @@ import numpy as np
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.protokol import data  # noqa: E402  (protokol tim yang dibekukan)
+from src.common import evaluate, manifest, split  # noqa: E402
+from src.protokol import data  # noqa: E402
 
 NIM = Path(__file__).resolve().parent.name     # nama folder = NIM
 JALUR = "cnn"
@@ -22,7 +23,7 @@ BATCH = 16
 EPOCH = 10
 
 
-def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None]:
+def latih_dan_prediksi(seed: int, dataset, final: bool) -> tuple[np.ndarray, np.ndarray | None]:
     """Latih CNN biner dan kembalikan prediksi sesuai urutan split tim."""
     import torch
     from torch import nn
@@ -30,7 +31,7 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
 
     torch.manual_seed(seed)
     np.random.seed(seed)
-    Xtr, ytr, Xva, _, Xte, _ = data.muat()
+    Xtr, ytr, Xva, _, Xte, _ = dataset
     X = torch.as_tensor(Xtr, dtype=torch.float32)
     y = np.asarray(ytr)
     if y.shape != (len(X),) or not np.array_equal(np.unique(y), [0, 1]):
@@ -91,20 +92,38 @@ def main() -> None:
     ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
     ap.add_argument("--perangkat", default="cpu laptop")
     a = ap.parse_args()
-    t0 = time.time()
-    pred_val, pred_test = latih_dan_prediksi(a.seed, a.final)
-    durasi = time.time() - t0
+    sidik = manifest.data_hash(f"split:{split.SEED_SPLIT}".encode())
+    if sidik != manifest.baca()["data_hash"]:
+        raise ValueError("Sidik arsip primer berbeda dari data_hash dalam MANIFEST.json.")
+    t0 = time.perf_counter()
+    dataset = data.muat_arsip()
+    pred_val, pred_test = latih_dan_prediksi(a.seed, dataset, a.final)
+    durasi = time.perf_counter() - t0
+    _, _, _, y_val, _, y_test = dataset
+    metrik = {f"val_{k}": v for k, v in evaluate.metrik_klasifikasi(y_val, pred_val).items()}
+    positif = y_val == 1
+    if positif.any():
+        metrik["val_recall"] = float((pred_val[positif] == 1).mean())
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "pred_val.npy", np.asarray(pred_val))
-    perintah = [sys.executable, "-X", "utf8", "-m", "src.common.evaluate", "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
-                "--pred-val", str(out / "pred_val.npy"), "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat]
+    np.save(out / "pred_val.npy", pred_val)
     if pred_test is not None:
-        np.save(out / "pred_test.npy", np.asarray(pred_test))
-        perintah += ["--pred-test", str(out / "pred_test.npy")]
+        np.save(out / "pred_test.npy", pred_test)
+        metrik.update({f"test_{k}": v for k, v in evaluate.metrik_klasifikasi(y_test, pred_test).items()})
     elif a.final:
         print("Arsip sesi ini hanya menyediakan split latih dan validasi.")
-    subprocess.run(perintah, check=True, cwd=AKAR)
+    hasil = {
+        "metrik": {k: round(v, 6) for k, v in metrik.items()},
+        "seed": a.seed,
+        "data_hash": sidik,
+        "perangkat": a.perangkat,
+        "model": JALUR,
+        "n_val": len(y_val),
+        "n_test": len(pred_test) if pred_test is not None else 0,
+        "durasi_detik": round(durasi, 1),
+    }
+    (out / "metrics.json").write_text(json.dumps(hasil, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(hasil["metrik"]), "->", out.relative_to(AKAR) / "metrics.json")
 
 
 if __name__ == "__main__":
