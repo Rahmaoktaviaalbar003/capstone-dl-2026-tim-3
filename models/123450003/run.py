@@ -2,7 +2,7 @@
 
 Mengikuti pola Modul 6 (reference/M06_123450124.ipynb):
 - Normalisasi dan ukuran input mengikuti ResNet18_Weights.IMAGENET1K_V1.transforms()
-- Empat strategi: scratch, frozen, partial (layer4 + fc), full + BatchNorm eval() blok beku
+- Empat strategi: scratch, frozen, partial (layer4 + fc), full + BatchNorm eval() blok
 - Augmentasi SpecAugment hanya pada split latih (tanpa / ringan / agresif)
 - Bukti pembekuan (requires_grad + selisih bobot nol setelah satu update)
 
