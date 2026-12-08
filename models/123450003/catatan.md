@@ -135,3 +135,57 @@ Konfigurasi final yang dikunci sebagai default `models/123450003/run.py`:
 1. **Alarm palsu per jam (FAH) kontinu belum dapat diukur langsung:** Rekaman program harian kontinu beserta anotasi kata bangunnya belum tersedia di workspace. Nilai FAH di tabel dihitung sebagai estimasi per kondisi eksperimen (asumsi 1 detik per sampel negatif), sedangkan selektivitas nyata terhadap ucapan non-target dilaporkan melalui metrik **salah picu pengecoh** (`halo teman` & `meja makan`).
 2. **Ukuran split validasi protokol (`N_val=32`, 1 partisipan `P08`):** Hanya memuat 8 contoh positif dan 16 pengecoh, sehingga variasi antar-seed masih cukup terasa (mis. seed 2 dan 3 memiliki salah picu pengecoh `0.3750` dan `0.3125`, meski seluruhnya memenuhi batas `<= 0.40`).
 3. **Batas kompatibilitas protokol Sprint 2:** `run.py` dan `results/123450003/metrics.json` mempertahankan pemuat protokol beku `src.protokol.data.muat()` (`data_hash = 3630886cc3b357c2dd05e21ffcb820f3`), sementara pembuktian koreksi pergeseran label `+2` (`A0` vs `A1`) didokumentasikan secara terpisah pada Ablation 1.
+
+---
+
+## Pembanding Non-DL — Catatan Analis (Sprint 2)
+
+Sebagai **Analis Utama** (`123450003`), pembanding non-*deep learning* dijalankan ulang mengikuti DoD A Sprint 2 melalui [`models/123450003/baseline_nondl.py`](baseline_nondl.py) pada data validasi protokol yang sama (`src.protokol.data.muat()`, `N_tr=160`, `N_val=32`, `data_hash = 3630886cc3b357c2dd05e21ffcb820f3`), tanpa mengubah berkas starter [`src/common/baseline.py`](../../src/common/baseline.py).
+
+### 1. Ablation Fitur & Bobot Kelas Non-DL (`seed=1`)
+
+Menguji 4 representasi fitur (`flatten_raw` 6.400 dim, `logmel_stats` mean+std 128 dim, `mfcc_delta` DCT 20 koefisien + delta mean+std 80 dim, `cmvn_mfcc_temp` CMVN per-sampel + MFCC temporal 100 dim) serta 2 skema bobot kelas (`none` vs `balanced`) pada 3 pengklasifikasi ringan (`LogisticRegression`, `SVC` RBF, `RandomForestClassifier`). Seluruh hasil tersimpan di [`results/baseline/sprint2_ablation.json`](../../results/baseline/sprint2_ablation.json).
+
+| Model | Fitur | Dim | Bobot Kelas | `val_acc` | `val_macro_f1` | `val_recall` | Salah Picu Pengecoh |
+|---|---|---:|---|---:|---:|---:|---:|
+| `starter_numpy_logreg` (`src/common/baseline.py`) | `flatten_raw` | 6.400 | `none` | 0.5000 | 0.4921 | 0.7500 | 0.4375 (7/16) |
+| `logreg` | `flatten_raw` | 6.400 | `none` | 0.7812 | 0.5475 | 0.1250 | 0.0000 (0/16) |
+| `logreg` | `flatten_raw` | 6.400 | `balanced` | 0.7188 | 0.5060 | 0.1250 | 0.1250 (2/16) |
+| `logreg` | `logmel_stats` | 128 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `logreg` | `logmel_stats` | 128 | `balanced` | 0.5625 | 0.5466 | 0.7500 | 0.3750 (6/16) |
+| `logreg` | `mfcc_delta` | 80 | `none` | 0.8125 | 0.7500 | 0.6250 | 0.0625 (1/16) |
+| `logreg` | `mfcc_delta` | 80 | `balanced` | 0.6562 | 0.6102 | 0.6250 | 0.3125 (5/16) |
+| `logreg` | `cmvn_mfcc_temp` | 100 | `none` | 0.7500 | 0.6343 | 0.3750 | 0.1875 (3/16) |
+| `logreg` | `cmvn_mfcc_temp` | 100 | `balanced` | 0.5000 | 0.4818 | 0.6250 | 0.5625 (9/16) |
+| `svm_rbf` | `flatten_raw` | 6.400 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `svm_rbf` | `flatten_raw` | 6.400 | `balanced` | 0.7812 | 0.5475 | 0.1250 | 0.0000 (0/16) |
+| `svm_rbf` | `logmel_stats` | 128 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `svm_rbf` | `logmel_stats` | 128 | `balanced` | 0.6250 | 0.5000 | 0.2500 | 0.3750 (6/16) |
+| `svm_rbf` | `mfcc_delta` | 80 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| **`svm_rbf` (Terpilih)** | **`mfcc_delta`** | **80** | **`balanced`** | **0.8438** | **0.7823** | **0.6250** | **0.0625 (1/16)** |
+| `svm_rbf` | `cmvn_mfcc_temp` | 100 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `svm_rbf` | `cmvn_mfcc_temp` | 100 | `balanced` | 0.5312 | 0.4910 | 0.5000 | 0.4375 (7/16) |
+| `rf` | `flatten_raw` | 6.400 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `rf` | `flatten_raw` | 6.400 | `balanced` | 0.7812 | 0.5475 | 0.1250 | 0.0000 (0/16) |
+| `rf` | `logmel_stats` | 128 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `rf` | `logmel_stats` | 128 | `balanced` | 0.7188 | 0.6082 | 0.3750 | 0.1875 (3/16) |
+| `rf` | `mfcc_delta` | 80 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `rf` | `mfcc_delta` | 80 | `balanced` | 0.7812 | 0.6158 | 0.2500 | 0.0000 (0/16) |
+| `rf` | `cmvn_mfcc_temp` | 100 | `none` | 0.7500 | 0.4286 | 0.0000 | 0.0000 (0/16) |
+| `rf` | `cmvn_mfcc_temp` | 100 | `balanced` | 0.6875 | 0.4074 | 0.0000 | 0.0625 (1/16) |
+
+**Kesimpulan Ablation Non-DL:**
+1. **Dampak Fitur (`flatten_raw` vs `mfcc_delta`):** Fitur mentah `flatten_raw` (6.400 dimensi pada `N_tr=160`) menyebabkan seluruh model mengalami *curse of dimensionality* atau kolaps ke kelas mayoritas (`val_macro_f1 <= 0.5475`). Dekorrelasi spektral lewat DCT-II (`mfcc_delta`, 80 dimensi) menaikkan `val_macro_f1` secara konsisten di semua keluarga model (`logreg` `0.7500`, `rf` `0.6158`, `svm_rbf` `0.7823`). Sebaliknya, CMVN per-sampel sebelum MFCC (`cmvn_mfcc_temp`) justru menurunkan pemisahan non-DL (`0.4910` pada `svm_rbf`) karena menghilangkan informasi level energi global yang masih membedakan ucapan dari latar `(diam)`.
+2. **Dampak Bobot Kelas (`none` vs `balanced`):** Pada `svm_rbf` dan `rf`, ketiadaan bobot kelas (`none`) membuat seluruh prediksi kolaps ke kelas `0` (`val_recall=0.0000`, `val_macro_f1=0.4286`). Pengaktifan `class_weight='balanced'` memulihkan sensitivitas kelas positif; kombinasi `svm_rbf + mfcc_delta + balanced` menghasilkan `val_acc=0.8438`, `val_macro_f1=0.7823`, `val_recall=0.6250`, dan salah picu pengecoh hanya `0.0625` (1/16).
+
+### 2. Hasil 3 Seed Konfigurasi Akhir Non-DL (`svm_rbf + mfcc_delta + balanced`)
+
+Dievaluasi melalui `src.common.evaluate --nim baseline --model baseline` (`results/baseline/metrics.json` dan `results/baseline/sprint2_3seed.json`):
+
+| Seed | `val_acc` | `val_macro_f1` | `val_recall` | Salah Picu Pengecoh | Durasi (s) | Status `metrics.json` |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `--seed 1` | 0.843750 | 0.782313 | 0.6250 | 0.0625 (1/16) | 0.11 | Valid |
+| `--seed 2` | 0.843750 | 0.782313 | 0.6250 | 0.0625 (1/16) | 0.03 | Valid |
+| `--seed 3` | 0.843750 | 0.782313 | 0.6250 | 0.0625 (1/16) | 0.07 | Valid |
+| **Rerata ± SB (pop)** | **0.8438 ± 0.0000** | **0.7823 ± 0.0000** | **0.6250 ± 0.0000** | **0.0625 ± 0.0000** | **0.07 ± 0.03** | `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3` |
+
