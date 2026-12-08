@@ -32,11 +32,18 @@ from torch.utils.data import DataLoader, TensorDataset
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from src.common import split  # noqa: E402
+from src.protokol import data as protokol_data  # noqa: E402
 from src.protokol.data import muat  # noqa: E402
 
 NIM = Path(__file__).resolve().parent.name
 JALUR = "tl"
 HASIL = ROOT / "results" / NIM
+
+KELAS_LATAR = 0
+KELAS_TARGET = 1
+KELAS_PENGECOH = 2
+FRASA_PENGECOH = {"halo teman", "meja makan"}
 
 DEFAULT_MEAN = (0.485, 0.456, 0.406)
 DEFAULT_STD = (0.229, 0.224, 0.225)
@@ -65,9 +72,51 @@ def baca_argumen() -> argparse.Namespace:
     p.add_argument("--patience", type=int, default=6, help="early stopping patience (0 = nonaktif)")
     p.add_argument("--tanpa-pralatih", action="store_true", help="jangan unduh bobot pralatih")
     p.add_argument("--eksperimen", action="store_true", help="jalankan suite perbandingan M06 & ablation")
+    p.add_argument("--mode-kelas", choices=["biner", "tiga_kelas"], default="biner",
+                   help="biner (0=non-target, 1=HALO MEJA) atau tiga_kelas (0=diam, 1=HALO MEJA, 2=pengecoh)")
+    p.add_argument("--threshold", type=float, default=0.3,
+                   help="ambang probabilitas kelas HALO MEJA (default 0.30 dari sweep T1 Sprint 2; <0 = argmax)")
+    p.add_argument("--ukur-onnx", action="store_true", help="ekspor ONNX dan ukur ukuran (KB) + latensi CPU (ms)")
     p.add_argument("--detik-per-sampel", type=float, default=1.0,
                    help="durasi tiap sampel (detik), dipakai untuk perkiraan alarm palsu/jam")
     return p.parse_args()
+
+
+def muat_meta_ucapan() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Muat label teks ucapan dari SESI_TAR selaras dengan split peserta src.protokol.data.muat()."""
+    import io
+    import tarfile
+
+    with tarfile.open(protokol_data.SESI_TAR, "r:gz") as ts:
+        f_lbl = ts.extractfile("sesi-20261116-150602/label.csv")
+        rows = list(csv.DictReader(io.TextIOWrapper(f_lbl, encoding="utf-8")))
+
+    ucapan = np.asarray([r["ucapan"].strip() for r in rows])
+    partisipan = np.asarray([r["partisipan"].strip() for r in rows])
+
+    unik_peserta = np.sort(np.unique(partisipan))
+    urutan = np.random.default_rng(split.SEED_SPLIT).permutation(unik_peserta)
+    m_tr = np.isin(partisipan, urutan[:5].tolist())
+    m_va = np.isin(partisipan, urutan[5:6].tolist())
+    m_te = np.isin(partisipan, urutan[6:8].tolist())
+    return ucapan[m_tr], ucapan[m_va], ucapan[m_te]
+
+
+def petakan_label_kelas(ucapan_arr: np.ndarray, mode_kelas: str) -> np.ndarray:
+    """Petakan teks ucapan menjadi label biner (0/1) atau tiga kelas (0=diam, 1=HALO MEJA, 2=pengecoh)."""
+    if mode_kelas == "biner":
+        return np.asarray([1 if u == "HALO MEJA" else 0 for u in ucapan_arr], dtype=np.int64)
+    if mode_kelas == "tiga_kelas":
+        out = []
+        for u in ucapan_arr:
+            if u == "HALO MEJA":
+                out.append(KELAS_TARGET)
+            elif u in FRASA_PENGECOH:
+                out.append(KELAS_PENGECOH)
+            else:
+                out.append(KELAS_LATAR)
+        return np.asarray(out, dtype=np.int64)
+    raise ValueError(f"Mode kelas tidak dikenal: {mode_kelas}")
 
 
 def atur_seed(seed: int) -> None:
@@ -159,8 +208,8 @@ def terapkan_spec_augment(xb: torch.Tensor, mode: str) -> torch.Tensor:
     return out
 
 
-def bangun_model(bobot, pralatih: bool, dropout: float):
-    """ResNet18 3-kanal dengan head klasifikasi biner (Dropout + Linear(512, 2))."""
+def bangun_model(bobot, pralatih: bool, dropout: float, num_classes: int = 2):
+    """ResNet18 3-kanal dengan head klasifikasi (Dropout + Linear(512, num_classes))."""
     from torchvision.models import resnet18
 
     status_pralatih = False
@@ -175,7 +224,7 @@ def bangun_model(bobot, pralatih: bool, dropout: float):
         net = resnet18(weights=None)
 
     in_features = net.fc.in_features
-    net.fc = nn.Sequential(nn.Dropout(dropout), nn.Linear(in_features, 2))
+    net.fc = nn.Sequential(nn.Dropout(dropout), nn.Linear(in_features, num_classes))
     return net, status_pralatih
 
 
@@ -231,17 +280,29 @@ def buat_optimizer(model: nn.Module, nama: str, lr: float, weight_decay: float) 
     raise ValueError(f"Optimizer tidak dikenal: {nama}")
 
 
-def hitung_bobot_kelas(y_tr: np.ndarray, perangkat: torch.device) -> torch.Tensor:
-    counts = np.bincount(y_tr.astype(np.int64), minlength=2).astype(np.float32)
+def hitung_bobot_kelas(y_tr: np.ndarray, perangkat: torch.device, num_classes: int = 2) -> torch.Tensor:
+    counts = np.bincount(y_tr.astype(np.int64), minlength=num_classes).astype(np.float32)
     counts = np.maximum(counts, 1.0)
-    weights = np.sqrt(len(y_tr) / (2.0 * counts))
+    weights = np.sqrt(len(y_tr) / (float(num_classes) * counts))
     weights = weights / weights.mean()
     return torch.tensor(weights, dtype=torch.float32, device=perangkat)
 
 
-def hitung_metrik_detail(y_true: np.ndarray, y_pred: np.ndarray, detik_per_sampel: float) -> dict[str, float]:
-    y_t = y_true.astype(np.int64).ravel()
-    y_p = y_pred.astype(np.int64).ravel()
+def prediksi_biner_dari_prob(prob: np.ndarray, threshold: float | None = None) -> np.ndarray:
+    """Konversi probabilitas kelas (N, C) ke prediksi biner 0/1 (target = kelas 1)."""
+    if threshold is None:
+        return (prob.argmax(axis=1) == KELAS_TARGET).astype(np.int64)
+    return (prob[:, KELAS_TARGET] >= float(threshold)).astype(np.int64)
+
+
+def hitung_metrik_detail(
+    y_true_bin: np.ndarray,
+    y_pred_bin: np.ndarray,
+    detik_per_sampel: float,
+    ucapan: np.ndarray | None = None,
+) -> dict[str, float]:
+    y_t = y_true_bin.astype(np.int64).ravel()
+    y_p = y_pred_bin.astype(np.int64).ravel()
     acc = float((y_t == y_p).mean())
     f1_list = []
     for c in (0, 1):
@@ -255,9 +316,36 @@ def hitung_metrik_detail(y_true: np.ndarray, y_pred: np.ndarray, detik_per_sampe
     fp1 = int(((y_p == 1) & (y_t == 0)).sum())
     n_neg = int((y_t == 0).sum())
     recall = tp1 / (tp1 + fn1) if (tp1 + fn1) > 0 else 0.0
+    fpr = fp1 / n_neg if n_neg > 0 else 0.0
     jam_neg = n_neg * detik_per_sampel / 3600.0
     fah = fp1 / jam_neg if jam_neg > 0 else 0.0
-    return {"acc": acc, "macro_f1": macro_f1, "recall": recall, "fah": fah, "tp": tp1, "fp": fp1, "fn": fn1}
+    hasil: dict[str, float] = {
+        "acc": acc,
+        "macro_f1": macro_f1,
+        "recall": recall,
+        "fpr": fpr,
+        "fah": fah,
+        "tp": tp1,
+        "fp": fp1,
+        "fn": fn1,
+    }
+    if ucapan is not None:
+        u_arr = np.asarray(ucapan).ravel()
+        m_peng = np.isin(u_arr, list(FRASA_PENGECOH))
+        m_lat = u_arr == "(diam)"
+        n_peng = int(m_peng.sum())
+        fp_peng = int((y_p[m_peng] == 1).sum()) if n_peng > 0 else 0
+        n_lat = int(m_lat.sum())
+        fp_lat = int((y_p[m_lat] == 1).sum()) if n_lat > 0 else 0
+        hasil.update({
+            "fp_pengecoh": fp_peng,
+            "n_pengecoh": n_peng,
+            "salah_picu_pengecoh": (fp_peng / n_peng) if n_peng > 0 else 0.0,
+            "fp_latar": fp_lat,
+            "n_latar": n_lat,
+            "salah_picu_latar": (fp_lat / n_lat) if n_lat > 0 else 0.0,
+        })
+    return hasil
 
 
 @torch.no_grad()
@@ -351,15 +439,26 @@ def latih_satu_run(
     patience: int,
     perangkat: torch.device,
     detik_per_sampel: float,
+    num_classes: int = 2,
+    threshold: float | None = None,
+    ucapan_va: np.ndarray | None = None,
     label_run: str | None = None,
     verbose: bool = True,
 ):
-    """Latih satu konfigurasi model dan kembalikan (model_terbaik, history, ringkasan, pred_val, prob_val)."""
+    """Latih satu konfigurasi model dan kembalikan (model_terbaik, history, ringkasan, pred_val_bin, prob_val)."""
     atur_seed(seed)
-    net, pralatih_ok = bangun_model(bobot, pralatih=pralatih and (strategi != "scratch"), dropout=dropout)
+    net, pralatih_ok = bangun_model(
+        bobot,
+        pralatih=pralatih and (strategi != "scratch"),
+        dropout=dropout,
+        num_classes=num_classes,
+    )
     net = bekukan(net, strategi).to(perangkat)
 
-    class_weights = hitung_bobot_kelas(y_tr, perangkat)
+    y_tr_bin = (y_tr == KELAS_TARGET).astype(np.int64)
+    y_va_bin = (y_va == KELAS_TARGET).astype(np.int64)
+
+    class_weights = hitung_bobot_kelas(y_tr, perangkat, num_classes=num_classes)
     criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.05)
     opt = buat_optimizer(net, optimizer_name, lr=lr, weight_decay=weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epoch, 1), eta_min=lr * 0.1)
@@ -395,8 +494,9 @@ def latih_satu_run(
 
         tr_loss = loss_sum / max(seen, 1)
         tr_acc = correct / max(seen, 1)
-        va_loss, va_pred, _ = prediksi_lengkap(net, X_va_t, y_va, batch, perangkat, criterion)
-        va_m = hitung_metrik_detail(y_va, va_pred, detik_per_sampel)
+        va_loss, _, va_prob = prediksi_lengkap(net, X_va_t, y_va, batch, perangkat, criterion)
+        va_pred_bin = prediksi_biner_dari_prob(va_prob, threshold=None)
+        va_m = hitung_metrik_detail(y_va_bin, va_pred_bin, detik_per_sampel, ucapan=ucapan_va)
 
         history["epoch"].append(e)
         history["train_loss"].append(tr_loss)
@@ -430,10 +530,12 @@ def latih_satu_run(
     if patience > 0:
         net.load_state_dict(best_state)
 
-    final_val_loss, pred_val, prob_val = prediksi_lengkap(net, X_va_t, y_va, batch, perangkat, criterion)
-    final_tr_loss, pred_tr, _ = prediksi_lengkap(net, X_tr_t, y_tr, batch, perangkat, criterion)
-    m_tr = hitung_metrik_detail(y_tr, pred_tr, detik_per_sampel)
-    m_va = hitung_metrik_detail(y_va, pred_val, detik_per_sampel)
+    final_val_loss, _, prob_val = prediksi_lengkap(net, X_va_t, y_va, batch, perangkat, criterion)
+    final_tr_loss, _, prob_tr = prediksi_lengkap(net, X_tr_t, y_tr, batch, perangkat, criterion)
+    pred_tr_bin = prediksi_biner_dari_prob(prob_tr, threshold=threshold)
+    pred_val_bin = prediksi_biner_dari_prob(prob_val, threshold=threshold)
+    m_tr = hitung_metrik_detail(y_tr_bin, pred_tr_bin, detik_per_sampel)
+    m_va = hitung_metrik_detail(y_va_bin, pred_val_bin, detik_per_sampel, ucapan=ucapan_va)
 
     total_params = sum(p.numel() for p in net.parameters())
     trainable_params = n_terlatih(net)
@@ -441,6 +543,8 @@ def latih_satu_run(
         "run_id": label_run or strategi,
         "seed": seed,
         "strategi": strategi,
+        "num_classes": num_classes,
+        "threshold": threshold if threshold is not None else "argmax",
         "bobot_awal": "random" if (strategi == "scratch" or not pralatih_ok) else "ImageNet1K_V1",
         "optimizer": optimizer_name,
         "lr": lr,
@@ -459,12 +563,18 @@ def latih_satu_run(
         "val_acc": round(m_va["acc"], 4),
         "val_macro_f1": round(m_va["macro_f1"], 4),
         "val_recall": round(m_va["recall"], 4),
+        "val_fpr": round(m_va["fpr"], 4),
         "val_fah": round(m_va["fah"], 2),
         "gap": round(float(final_val_loss - final_tr_loss), 4),
         "detik_per_epoch": round(runtime / max(len(history["epoch"]), 1), 2),
         "runtime_s": round(runtime, 2),
     }
-    return net, history, ringkasan, pred_val, prob_val
+    if ucapan_va is not None:
+        ringkasan["val_salah_picu_pengecoh"] = round(m_va["salah_picu_pengecoh"], 4)
+        ringkasan["val_fp_pengecoh"] = int(m_va["fp_pengecoh"])
+        ringkasan["val_n_pengecoh"] = int(m_va["n_pengecoh"])
+        ringkasan["val_salah_picu_latar"] = round(m_va["salah_picu_latar"], 4)
+    return net, history, ringkasan, pred_val_bin, prob_val
 
 
 def jalankan_suite_eksperimen(
@@ -576,6 +686,63 @@ def jalankan_suite_eksperimen(
     print(f"[Confusion Matrix Val ({best_overall['run_id']})] TN={cm[0,0]} FP={cm[0,1]} FN={cm[1,0]} TP={cm[1,1]}")
 
 
+def ukur_onnx(
+    model: nn.Module,
+    sisi: int,
+    out_onnx_path: Path,
+    n_warmup: int = 10,
+    n_runs: int = 50,
+) -> dict[str, float | str]:
+    """Ekspor model ke ONNX (opsional) lalu ukur ukuran berkas (KB) & latensi CPU (ms)."""
+    try:
+        import onnxruntime as ort
+    except ImportError as exc:
+        return {"error": f"onnxruntime belum terpasang ({exc})"}
+
+    model_cpu = copy.deepcopy(model).cpu().eval()
+    dummy = torch.randn(1, 3, sisi, sisi, dtype=torch.float32)
+    out_onnx_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        torch.onnx.export(
+            model_cpu,
+            dummy,
+            str(out_onnx_path),
+            input_names=["input"],
+            output_names=["logits"],
+            opset_version=17,
+            dynamo=False,
+        )
+    except Exception as exc:
+        return {"error": f"gagal ekspor ONNX ({exc})"}
+
+    size_kb = out_onnx_path.stat().st_size / 1024.0
+    sess_opts = ort.SessionOptions()
+    sess_opts.intra_op_num_threads = 1
+    sess = ort.InferenceSession(str(out_onnx_path), sess_options=sess_opts, providers=["CPUExecutionProvider"])
+    inp_np = dummy.numpy()
+    with torch.no_grad():
+        pt_out = model_cpu(dummy).numpy()
+    ort_out = sess.run(None, {"input": inp_np})[0]
+    max_diff = float(np.max(np.abs(pt_out - ort_out)))
+
+    for _ in range(n_warmup):
+        sess.run(None, {"input": inp_np})
+    latencies = []
+    for _ in range(n_runs):
+        t_s = time.perf_counter()
+        sess.run(None, {"input": inp_np})
+        latencies.append((time.perf_counter() - t_s) * 1000.0)
+    lat_arr = np.asarray(latencies, dtype=np.float64)
+    return {
+        "onnx_path": str(out_onnx_path.relative_to(ROOT)) if out_onnx_path.is_relative_to(ROOT) else str(out_onnx_path),
+        "onnx_size_kb": round(size_kb, 2),
+        "latency_mean_ms": round(float(lat_arr.mean()), 2),
+        "latency_p50_ms": round(float(np.percentile(lat_arr, 50)), 2),
+        "latency_p95_ms": round(float(np.percentile(lat_arr, 95)), 2),
+        "max_abs_diff": round(max_diff, 6),
+    }
+
+
 def tulis_hasil(seed: int, durasi: float, perangkat: str, pred_test_path: Path | None) -> None:
     """Panggil penilai starter sebagai subprocess."""
     perintah = [
@@ -601,9 +768,17 @@ def main() -> None:
     mulai = time.time()
 
     # 1. Data asli dari protokol tim (tanpa bocor ke uji saat normal)
-    X_tr, y_tr, X_va, y_va, X_te, _ = muat()
-    y_tr = np.asarray(y_tr, dtype=np.int64).ravel()
-    y_va = np.asarray(y_va, dtype=np.int64).ravel()
+    X_tr, y_tr_bin, X_va, y_va_bin, X_te, _ = muat()
+    y_tr_bin = np.asarray(y_tr_bin, dtype=np.int64).ravel()
+    y_va_bin = np.asarray(y_va_bin, dtype=np.int64).ravel()
+    ucapan_tr, ucapan_va, _ = muat_meta_ucapan()
+    assert len(ucapan_tr) == len(y_tr_bin) and len(ucapan_va) == len(y_va_bin), "Panjang label teks dan split tidak cocok."
+    assert np.array_equal((ucapan_tr == "HALO MEJA").astype(np.int64), y_tr_bin), "Sinkronisasi ucapan latih tidak cocok."
+    assert np.array_equal((ucapan_va == "HALO MEJA").astype(np.int64), y_va_bin), "Sinkronisasi ucapan validasi tidak cocok."
+
+    y_tr = petakan_label_kelas(ucapan_tr, args.mode_kelas)
+    y_va = petakan_label_kelas(ucapan_va, args.mode_kelas)
+    num_classes = 3 if args.mode_kelas == "tiga_kelas" else 2
 
     # 2. Transformasi dan statistik normalisasi ImageNet dari weights.transforms()
     bobot, tf_eval, mean, std, sisi = ambil_transform_pralatih(izinkan_unduh=not args.tanpa_pralatih)
@@ -621,10 +796,12 @@ def main() -> None:
     if args.eksperimen:
         jalankan_suite_eksperimen(
             seed=args.seed, bobot=bobot, pralatih=not args.tanpa_pralatih,
-            X_tr_t=X_tr_t, y_tr=y_tr, X_va_t=X_va_t, y_va=y_va,
+            X_tr_t=X_tr_t, y_tr=y_tr_bin, X_va_t=X_va_t, y_va=y_va_bin,
             perangkat=perangkat, detik_per_sampel=args.detik_per_sampel,
         )
         return
+
+    threshold_eff = None if (args.threshold is None or args.threshold < 0) else float(args.threshold)
 
     # 3. Cek dimensi & latih konfigurasi utama
     net, history, ringkasan, pred_val, _ = latih_satu_run(
@@ -646,16 +823,27 @@ def main() -> None:
         patience=args.patience,
         perangkat=perangkat,
         detik_per_sampel=args.detik_per_sampel,
+        num_classes=num_classes,
+        threshold=threshold_eff,
+        ucapan_va=ucapan_va,
         verbose=True,
     )
     print(
-        f"[model] ResNet18 strategi={args.strategi} pralatih={ringkasan['bobot_awal']} "
-        f"trainable={ringkasan['parameter_terlatih']:,}/{ringkasan['parameter_total']:,}"
+        f"[model] ResNet18 strategi={args.strategi} mode={args.mode_kelas} thr={ringkasan['threshold']} "
+        f"pralatih={ringkasan['bobot_awal']} trainable={ringkasan['parameter_terlatih']:,}/{ringkasan['parameter_total']:,}"
     )
     print(
         f"[Metrik Tim 3] val_acc={ringkasan['val_acc']:.4f} | val_macro_f1={ringkasan['val_macro_f1']:.4f} | "
-        f"val_recall={ringkasan['val_recall']:.4f} | val_alarm_palsu_per_jam={ringkasan['val_fah']:.2f}"
+        f"val_recall={ringkasan['val_recall']:.4f} | salah_picu_pengecoh={ringkasan['val_salah_picu_pengecoh']:.4f} "
+        f"({ringkasan['val_fp_pengecoh']}/{ringkasan['val_n_pengecoh']}) | val_alarm_palsu_per_jam={ringkasan['val_fah']:.2f}"
     )
+
+    if args.ukur_onnx:
+        tmp_onnx = HASIL / "_tmp_resnet18_tl.onnx"
+        onnx_info = ukur_onnx(net, sisi, tmp_onnx)
+        if tmp_onnx.exists():
+            tmp_onnx.unlink()
+        print(f"[ONNX] {json.dumps(onnx_info, ensure_ascii=False)}")
 
     # 4. Simpan prediksi validasi (uji HANYA saat --final)
     HASIL.mkdir(parents=True, exist_ok=True)
@@ -664,7 +852,8 @@ def main() -> None:
 
     pred_test_path: Path | None = None
     if args.final and X_te_t is not None:
-        _, pred_test, _ = prediksi_lengkap(net, X_te_t, None, args.batch, perangkat)
+        _, _, prob_test = prediksi_lengkap(net, X_te_t, None, args.batch, perangkat)
+        pred_test = prediksi_biner_dari_prob(prob_test, threshold=threshold_eff)
         pred_test_path = HASIL / "pred_test.npy"
         np.save(pred_test_path, pred_test.astype(np.int64))
         print(f"[final] pred_test.npy tersimpan: {pred_test.shape}")
