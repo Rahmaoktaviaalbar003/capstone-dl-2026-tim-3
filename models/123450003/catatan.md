@@ -189,4 +189,3 @@ Dievaluasi melalui `src.common.evaluate --nim baseline --model baseline` (`resul
 | `--seed 3` | 0.843750 | 0.782313 | 0.6250 | 0.0625 (1/16) | 0.07 | Valid |
 | **Rerata ± SB (pop)** | **0.8438 ± 0.0000** | **0.7823 ± 0.0000** | **0.6250 ± 0.0000** | **0.0625 ± 0.0000** | **0.07 ± 0.03** | `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3` |
 
-*(Catatan: simpangan baku `0.0000` antar-seed wajar karena formulasi konveks SVM-RBF di `scikit-learn` bersifat deterministik ketika `probability=False`. Sesuai saran pembimbing, konfigurasi ini dicatat di tabel komparasi sebagai pembanding ringan dan batas bawah acuan tim pasca-perbaikan fitur MFCC+delta, serta tidak dipaksakan langsung menjadi purwarupa B-min sebelum evaluasi uji `--final` dan rekaman harian kontinu.)*
