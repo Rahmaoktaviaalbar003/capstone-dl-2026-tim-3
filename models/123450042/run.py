@@ -14,7 +14,7 @@ import numpy as np
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.common import evaluate, manifest, split  # noqa: E402
+from src.common import evaluate  # noqa: E402
 from src.protokol import data  # noqa: E402
 
 NIM = Path(__file__).resolve().parent.name     # nama folder = NIM
@@ -32,6 +32,10 @@ def latih_dan_prediksi(seed: int, dataset, final: bool) -> tuple[np.ndarray, np.
     torch.manual_seed(seed)
     np.random.seed(seed)
     Xtr, ytr, Xva, _, Xte, _ = dataset
+    if Xtr.ndim == 3:  # Protokol primer bersama memuat satu klip per interval.
+        Xtr = Xtr[:, None]
+        Xva = Xva[:, None]
+        Xte = Xte[:, None] if Xte is not None else None
     X = torch.as_tensor(Xtr, dtype=torch.float32)
     # The team loader returns (N, mel, time); Conv2d expects a channel axis.
     if X.ndim == 3:
@@ -99,18 +103,15 @@ def main() -> None:
     ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
     ap.add_argument("--perangkat", default="cpu laptop")
     a = ap.parse_args()
-    sidik = manifest.data_hash(f"split:{split.SEED_SPLIT}".encode())
-    if sidik != manifest.baca()["data_hash"]:
-        raise ValueError("Sidik arsip primer berbeda dari data_hash dalam MANIFEST.json.")
     t0 = time.perf_counter()
-    dataset = data.muat_arsip()
+    dataset = data.muat_arsip(sertakan_uji=a.final)
+    sidik = data.sidik_data()
     pred_val, pred_test = latih_dan_prediksi(a.seed, dataset, a.final)
     durasi = time.perf_counter() - t0
     _, _, _, y_val, _, y_test = dataset
     metrik = {f"val_{k}": v for k, v in evaluate.metrik_klasifikasi(y_val, pred_val).items()}
-    positif = y_val == 1
-    if positif.any():
-        metrik["val_recall"] = float((pred_val[positif] == 1).mean())
+    _, ucapan_val, _ = data.muat_meta_ucapan()
+    metrik.update(data.metrik_ucapan(ucapan_val, pred_val))
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "pred_val.npy", pred_val)
@@ -123,6 +124,7 @@ def main() -> None:
         "metrik": {k: round(v, 6) for k, v in metrik.items()},
         "seed": a.seed,
         "data_hash": sidik,
+        "geser": data.mode_geser(),
         "perangkat": a.perangkat,
         "model": JALUR,
         "n_val": len(y_val),

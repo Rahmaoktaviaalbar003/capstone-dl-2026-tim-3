@@ -1,0 +1,163 @@
+{
+  "mutu": {
+    "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+    "varian": {
+      "A0": {
+        "geser": 0,
+        "latih": {
+          "peserta": [
+            "P01",
+            "P02",
+            "P04",
+            "P06",
+            "P07"
+          ],
+          "jumlah": 160,
+          "label_berbeda_dari_kondisi_audio": 0,
+          "ucapan": {
+            "HALO MEJA": 40,
+            "meja makan": 40,
+            "halo teman": 40,
+            "(diam)": 40
+          }
+        },
+        "validasi": {
+          "peserta": [
+            "P08"
+          ],
+          "jumlah": 32,
+          "label_berbeda_dari_kondisi_audio": 0,
+          "ucapan": {
+            "halo teman": 8,
+            "(diam)": 8,
+            "meja makan": 8,
+            "HALO MEJA": 8
+          }
+        }
+      },
+      "A1": {
+        "geser": 2,
+        "latih": {
+          "peserta": [
+            "P01",
+            "P02",
+            "P04",
+            "P06",
+            "P07"
+          ],
+          "jumlah": 150,
+          "label_berbeda_dari_kondisi_audio": 116,
+          "ucapan": {
+            "HALO MEJA": 36,
+            "meja makan": 39,
+            "halo teman": 37,
+            "(diam)": 38
+          }
+        },
+        "validasi": {
+          "peserta": [
+            "P08"
+          ],
+          "jumlah": 30,
+          "label_berbeda_dari_kondisi_audio": 25,
+          "ucapan": {
+            "halo teman": 7,
+            "(diam)": 8,
+            "meja makan": 8,
+            "HALO MEJA": 7
+          }
+        }
+      }
+    }
+  },
+  "model": "CNN biner",
+  "ambang": 0.5,
+  "hasil": [
+    {
+      "geser": 0,
+      "seed": 1,
+      "n_latih": 160,
+      "n_val": 32,
+      "metrik": {
+        "val_recall_jumlah": 1,
+        "val_recall_total": 8,
+        "val_recall": 0.125,
+        "val_salah_picu_pengecoh_jumlah": 2,
+        "val_salah_picu_pengecoh_total": 16,
+        "val_salah_picu_pengecoh": 0.125,
+        "val_salah_picu_latar_jumlah": 1,
+        "val_salah_picu_latar_total": 8,
+        "val_salah_picu_latar": 0.125
+      },
+      "durasi_detik": 15.1
+    },
+    {
+      "geser": 2,
+      "seed": 1,
+      "n_latih": 150,
+      "n_val": 30,
+      "metrik": {
+        "val_recall_jumlah": 3,
+        "val_recall_total": 7,
+        "val_recall": 0.42857142857142855,
+        "val_salah_picu_pengecoh_jumlah": 6,
+        "val_salah_picu_pengecoh_total": 15,
+        "val_salah_picu_pengecoh": 0.4,
+        "val_salah_picu_latar_jumlah": 3,
+        "val_salah_picu_latar_total": 8,
+        "val_salah_picu_latar": 0.375
+      },
+      "durasi_detik": 13.2
+    },
+    {
+      "geser": 2,
+      "seed": 2,
+      "n_latih": 150,
+      "n_val": 30,
+      "metrik": {
+        "val_recall_jumlah": 2,
+        "val_recall_total": 7,
+        "val_recall": 0.2857142857142857,
+        "val_salah_picu_pengecoh_jumlah": 2,
+        "val_salah_picu_pengecoh_total": 15,
+        "val_salah_picu_pengecoh": 0.13333333333333333,
+        "val_salah_picu_latar_jumlah": 1,
+        "val_salah_picu_latar_total": 8,
+        "val_salah_picu_latar": 0.125
+      },
+      "durasi_detik": 11.9
+    },
+    {
+      "geser": 2,
+      "seed": 3,
+      "n_latih": 150,
+      "n_val": 30,
+      "metrik": {
+        "val_recall_jumlah": 2,
+        "val_recall_total": 7,
+        "val_recall": 0.2857142857142857,
+        "val_salah_picu_pengecoh_jumlah": 4,
+        "val_salah_picu_pengecoh_total": 15,
+        "val_salah_picu_pengecoh": 0.26666666666666666,
+        "val_salah_picu_latar_jumlah": 4,
+        "val_salah_picu_latar_total": 8,
+        "val_salah_picu_latar": 0.5
+      },
+      "durasi_detik": 12.6
+    }
+  ],
+  "agregat_A1": {
+    "val_recall": {
+      "rerata": 0.3333333333333333,
+      "sd_sampel": 0.08247860988423225
+    },
+    "val_salah_picu_pengecoh": {
+      "rerata": 0.26666666666666666,
+      "sd_sampel": 0.13333333333333336
+    },
+    "val_salah_picu_latar": {
+      "rerata": 0.3333333333333333,
+      "sd_sampel": 0.19094065395649334
+    }
+  }
+}
