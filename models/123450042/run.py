@@ -33,6 +33,11 @@ def latih_dan_prediksi(seed: int, dataset, final: bool) -> tuple[np.ndarray, np.
     np.random.seed(seed)
     Xtr, ytr, Xva, _, Xte, _ = dataset
     X = torch.as_tensor(Xtr, dtype=torch.float32)
+    # The team loader returns (N, mel, time); Conv2d expects a channel axis.
+    if X.ndim == 3:
+        X = X.unsqueeze(1)
+    elif X.ndim != 4:
+        raise ValueError(f"Fitur CNN harus berdimensi 3 atau 4, didapat {tuple(X.shape)}")
     y = np.asarray(ytr)
     if y.shape != (len(X),) or not np.array_equal(np.unique(y), [0, 1]):
         raise ValueError("Split latih harus memuat label biner 0 dan 1.")
@@ -72,6 +77,8 @@ def latih_dan_prediksi(seed: int, dataset, final: bool) -> tuple[np.ndarray, np.
 
     def prediksi(fitur: np.ndarray) -> np.ndarray:
         fitur = torch.as_tensor(fitur, dtype=torch.float32)
+        if fitur.ndim == 3:
+            fitur = fitur.unsqueeze(1)
         if fitur.shape[1:] != X.shape[1:]:
             raise ValueError("Ukuran fitur evaluasi harus sama dengan fitur latih.")
         return torch.cat([

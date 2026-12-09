@@ -3,10 +3,14 @@ data/*
 !data/MANIFEST.json
 !data/CATATAN-SESI.md
 !data/ARUS-KIPAS.svg
+*.npz
 *.pt
 *.pth
 *.ckpt
+*.onnx
 __pycache__/
 .ipynb_checkpoints/
 .venv/
-# prediksi boleh di-commit (kecil); checkpoint model tidak
+.cache/
+# Cache, audio, label, dan bobot tidak dilacak. Prediksi `.npy` yang menjadi bukti
+# eksperimen perlu di-force-add bila memang harus disertakan dalam repositori.

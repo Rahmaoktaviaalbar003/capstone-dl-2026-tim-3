@@ -98,7 +98,8 @@ def main() -> None:
     out = Path(a.out) if a.out else AKAR / "results" / a.nim / "metrics.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(hasil, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps(hasil["metrik"]), "→", out.relative_to(AKAR) if out.is_relative_to(AKAR) else out)
+    # ASCII-only status output keeps the CLI usable under Windows CP1252 consoles.
+    print(json.dumps(hasil["metrik"]), "->", out.relative_to(AKAR) if out.is_relative_to(AKAR) else out)
 
 
 if __name__ == "__main__":

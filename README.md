@@ -1,90 +1,75 @@
-# Capstone Deep Learning — starter tim
+# Deteksi Kata Bangun “Halo Meja” — Tim 3 PRISMA
 
-Template repositori tim untuk **Capstone Deep Learning: Satu Kasus, Lima Keluarga Model**
-(Program Studi Sains Data ITERA, Data Science Workbench). Satu tim = satu repositori yang
-dibuat dari template ini; setiap anggota memiliki satu keluarga model dan satu folder.
+Proyek Capstone Deep Learning ITERA ini menguji apakah model dapat mengenali ucapan **“Halo Meja”** pada klip audio satu detik di lingkungan meja. Repo membandingkan baseline non-DL, Transfer Learning (ResNet18), CNN, Autoencoder, dan RNN/BiGRU.
 
-**Kasus dan dataset tiap tim berbeda.** Keduanya ditetapkan tim pengajar (dosen pengampu bersama
-pembimbing) dan tercatat di kartu *Kasus tim* pada Papan Tim Workbench beserta tautan
-datasetnya. Starter ini tidak memuat dataset apa pun; yang dibakukan adalah **cara
-mengevaluasi dan melaporkan**, sehingga lima model tim dibandingkan secara adil dan hasilnya
-dapat direproduksi.
+## Pertanyaan dan data
 
-## Struktur
+**Pertanyaan:** seberapa baik setiap jalur mendeteksi kata bangun, dan seberapa sering ia salah memicu pada frasa pengecoh (`halo teman`, `meja makan`) serta latar (`diam`)? Akurasi saja tidak cukup untuk menilai alarm palsu.
 
-```text
-src/common/        milik starter — jangan diubah: evaluate (penilai), split (split beku), manifest (data_hash), baseline
-src/protokol/      milik tim, DIBEKUKAN setelah Sprint 0 dengan persetujuan pembimbing: data.py (pemuat kasus tim), PROTOKOL.md
-data/              dataset kasus tim (tidak di-commit; lihat data/MANIFEST.json)
-models/<nim>/      milik satu anggota — kode model, run.py
-results/<nim>/     berkas hasil anggota: pred_val.npy, pred_test.npy, metrics.json
-reports/individu/<nim>.md   laporan perorangan (≤ 1200 kata)
-reports/tim.md     laporan tim (6 bagian)
-AI_LOG.md          catatan pemakaian AI tim
-run_all.py         satu perintah: jalankan semua model dan rakit tabel komparasi
+Sprint 2 memakai data Sprint 1 yang sama, tanpa pengambilan ulang. Sumber lokal yang diperlukan adalah dua arsip bernama dalam [`data/MANIFEST.json`](data/MANIFEST.json): sesi meja `sesi-20261116-150602` (label dan telemetri) dan arsip audio `web-20261116-150607-e313`. Arsip tidak disimpan di Git. Siapkan keduanya dari kartu Data Meja tim dan letakkan persis di `data/` sesuai manifes. Hash yang diharapkan: `3630886cc3b357c2dd05e21ffcb820f3`.
+
+Protokol membagi berdasarkan partisipan dengan seed 2026; data uji tidak digunakan dalam Sprint 2. Audio diubah ke log-Mel 64 pita. Runner AE memakai koreksi label `+2` dalam blok peserta dan membuang dua kondisi batas per peserta, sehingga ada 150 contoh latih dan 30 validasi. Runner TL final tetap memakai pemuat/protokol standar (160 latih, 32 validasi); koreksi `+2` diuji sebagai ablation tersendiri. CNN dan RNN pada run-all juga menggunakan pemuat standar dengan 32 validasi. Rincian dan batas per jalur ada di laporan individu.
+
+## Hasil jalur (tiga seed)
+
+| Jalur / konfigurasi | `val_acc` rerata ± SD sampel | `val_macro_f1` rerata ± SD sampel | Seed dan ukuran validasi | Catatan |
+|---|---:|---:|---|---|
+| Baseline starter MLP | 0,5000 (satu seed) | 0,4921 (satu seed) | seed 1; n=32 | Satu seed baseline dijalankan `run_all.py`. |
+| Baseline non-DL SVM-RBF + MFCC-delta, balanced | 0,8438 ± 0,0000 | 0,7823 ± 0,0000 | seed 1–3; n=32 | Ringkasan custom tersimpan di `results/baseline/sprint2_3seed.json`; metrik dibulatkan sama. Salah picu pengecoh 1/16 pada tiap seed. |
+| TL ResNet18, partial, ambang 0,30 | 0,6979 ± 0,0478 | 0,6222 ± 0,0948 | seed 1–3; n=32 | Run bersih `run_all.py`; recall/salah picu berubah cukup besar antar-seed. |
+| CNN 2D, dua cuplikan per interval | 0,7292 ± 0,0361 | 0,5516 ± 0,1090 | seed 1–3; n=32 | Run bersih `run_all.py`; hasil contoh tidak melaporkan rasio salah picu pengecoh. |
+| AE denoising 2D, laten 16, biner, ambang 0,50 | 0,6778 ± 0,0192 | 0,5826 ± 0,0151 | seed 1–3; n=30 | Label digeser `+2`; salah picu pengecoh 0,3333, 0,3333, 0,2667. |
+| RNN BiGRU H=64 + mean-max | 0,6458 ± 0,0722 | 0,4502 ± 0,1177 | seed 1–3; n=32 | Run bersih `run_all.py`; recall pada seed 1 dan 3 = 0. |
+
+Empat jalur DL adalah hasil reproduksi bersih pada protokol cabang saat ini; SD dihitung sebagai simpangan baku sampel dari skor tiga seed yang ditulis oleh runner. AE menggunakan 30 pasangan setelah koreksi label `+2`, sedangkan jalur lain n=32. Baseline SVM berasal dari runner ablation khusus. Sebagian laporan historis di laporan individu memakai studi atau split lain; untuk perbandingan yang baru dijalankan, lihat [tabel hasil run-all](reports/hasil_komparasi.md). Metrik pengecoh belum disimpan oleh semua runner, jadi tabel ini tidak mengklaim semua model aman dari salah picu.
+
+## B-min dan batas berlaku
+
+**Belum ada purwarupa B-min yang dinyatakan layak.** Hasil paling ringan yang tercatat adalah baseline SVM, tetapi belum ada paket inferensi waktu nyata yang tervalidasi. Benchmark TL ResNet18 yang tersimpan di catatan adalah **43.652,99 KB** dan latensi CPU satu thread **128,62 ms/klip** (p50 131,01 ms; p95 156,14 ms); ini bukan B-min yang dipilih dan belum membuktikan alarm palsu kontinu.
+
+Contoh inferensi batch validasi AE: jalankan `python models/123450099/run.py --seed 1`, lalu lihat delapan prediksi pertama dengan `python -c "import numpy as np; print(np.load('results/123450099/pred_val.npy')[:8].tolist())"`. Hasil seed 1 yang tercatat: `[0, 1, 0, 0, 0, 1, 0, 0]` (0 = negatif, 1 = Halo Meja). Runner melatih lalu menginferensikan split validasi; ini bukan inferensi live dari mikrofon.
+
+Batas penting: validasi kecil (untuk AE hanya satu peserta dan 30 pasangan), label/ucapan memiliki pergeseran yang perlu dikoreksi, sampel telemetri sesi tidak lengkap, dan rekaman program harian beranotasi belum tersedia. Proporsi salah picu pengecoh per kondisi bukan alarm palsu per jam. Jangan gunakan hasil ini untuk mengklaim kinerja operasi nyata. Catatan audit data ada di [`data/CATATAN-SESI.md`](data/CATATAN-SESI.md).
+
+## Tim
+
+| Anggota | NIM | Jalur / tanggung jawab |
+|---|---|---|
+| Rahma Oktavia Albar | 123450003 | Transfer Learning, baseline non-DL, analisis |
+| Feby Wulandari | 123450042 | CNN, penjaga data dan evaluasi |
+| Khansa Anyaveda Liyantri | 123450099 | Autoencoder, integrasi |
+| Muhammad Dzikra | 123450124 | RNN/BiGRU, reproduksi |
+
+Laporan: [`reports/tim.md`](reports/tim.md), [bukti reproduksi](reports/reproduksi.md), [audit data](reports/mutu-data.md), [analisis hasil](reports/analisis-hasil.md), [tabel per-seed](reports/hasil_komparasi.md), [AE](reports/individu/123450099.md), [TL](reports/individu/123450003.md), [CNN](reports/individu/123450042.md), [RNN](reports/individu/123450124.md). Catatan penggunaan AI: [`AI_LOG.md`](AI_LOG.md).
+
+Sampul vektor tanpa foto partisipan untuk draf portofolio: [`reports/sampul.svg`](reports/sampul.svg).
+
+## Cara menjalankan ulang
+
+Disarankan Python 3.10 atau lebih baru. Instal dependensi, siapkan dua arsip data sesuai manifes, lalu jalankan dari akar repo:
+
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# Letakkan arsip Sprint 1 sesuai data/MANIFEST.json; jangan ekstrak/ubah arsip.
+python -c "from src.common.manifest import data_hash; from src.common.split import SEED_SPLIT; print(data_hash(f'split:{SEED_SPLIT}'.encode()))"
+python -m src.protokol.mutu
+python -m pytest -q
+python run_all.py --seeds 1 2 3
+python -m src.protokol.analisis
 ```
 
-## Sprint 0: membekukan protokol tim
+Audit mutu memeriksa hash serta jumlah pasangan latih/validasi pada kondisi geser 0 dan +2, lalu menghasilkan `reports/mutu-data.md`. Perintah run-all melatih baseline dan semua model, menulis hasil ke `results/` dan tabel seed ke `reports/hasil_komparasi.md`; analisis akhir meringkas `metrics.json` yang tersedia tanpa membaca split uji. Model TL ResNet18 memerlukan bobot pralatih ImageNet; PyTorch akan mengunduhnya ke `.cache/torch` bila belum tersedia. Jalankan reproduksi hanya setelah dependensi dan arsip tersedia. **Jangan tambahkan `--final`** di Sprint 2: data uji belum dievaluasi. Cache fitur dan bobot pralatih lokal diabaikan Git.
 
-Penjaga Data \& Evaluasi mengerjakan ini bersama tim, lalu meminta persetujuan pembimbing
-lewat *pull request* ke `main`:
+Untuk hanya menjalankan jalur AE: `python models/123450099/run.py --seed 1` (ulang dengan `--seed 2` dan `--seed 3`). Ablation dan laporan AE ada di [`models/123450099/catatan.md`](models/123450099/catatan.md). Tidak ada langkah mendapatkan ulang atau merekam data: arsip yang digunakan harus sama dengan Sprint 1.
 
-1. Unduh dataset dari tautan di kartu *Kasus tim* ke `data/` (folder ini tidak di-commit).
-   Isi `data/MANIFEST.json` dengan tautan sumber dan daftar berkas; `src.common.manifest`
-   menghitung `data_hash` dari isi berkas itu, sehingga semua anggota memakai data yang sama.
-2. Isi `src/protokol/data.py`: fungsi `muat()` mengembalikan `X_train, y_train, X_val, y_val,
-   X_test, y_test` memakai split beku dari `src.common.split` (seed 2026). Contoh lengkap
-   untuk Fashion-MNIST ada di `src/protokol/contoh_fashion_mnist.py`.
-3. Tulis `src/protokol/PROTOKOL.md`: jenis tugas (`klasifikasi` atau `regresi`), metrik utama,
-   ukuran split, anggaran komputasi, dan aturan evaluasi data uji (sekali, di sprint terakhir).
-4. Jalankan baseline untuk memastikan jalur evaluasi hidup:
+## Struktur repo
 
-   ```bash
-   pip install -r requirements.txt
-   python -m src.common.baseline --seed 2026
-   ```
-
-   Hasilnya di `results/baseline/metrics.json`: batas bawah yang harus dilampaui setiap model.
-
-Setelah *pull request* protokol digabung, `src/protokol/` tidak diubah lagi sampai akhir;
-perubahan hanya lewat *pull request* yang disetujui pembimbing.
-
-## Sprint 1 dan seterusnya: model tiap anggota
-
-1. Salin `models/TEMPLATE/` menjadi `models/<nim>/`, isi `run.py` sesuai `models/README.md`.
-2. Jalankan tiga seed pada konfigurasi akhir:
-
-   ```bash
-   python models/<nim>/run.py --seed 1 && python models/<nim>/run.py --seed 2 && python models/<nim>/run.py --seed 3
-   ```
-
-   Setiap run menulis `results/<nim>/metrics.json` lewat `src.common.evaluate`; Local Runner
-   memeriksanya (skema `metrik/seed/data_hash`, isi sama dengan HEAD) saat *Periksa artefak*
-   ditekan di aplikasi DSWorkbench.
-3. Perintah reproduksi tim (dinilai pada sprint terakhir): `python run_all.py`.
-
-## Yang dibakukan untuk semua tim
-
-- Split latih/validasi beku dari data latih dengan seed 2026 (`src/common/split.py`); data uji
-  hanya dievaluasi **sekali** oleh Penjaga Data pada sprint terakhir (`--final`).
-- Metrik: klasifikasi → akurasi dan macro-F1; regresi → RMSE, MAE, R². Metrik utama ditulis di
-  `PROTOKOL.md`. Hasil konfigurasi akhir dilaporkan sebagai rerata ± simpangan baku dari 3 seed.
-- Anggaran komputasi ≤ 20 menit pelatihan per run di CPU laptop (atau sesuai yang disetujui
-  pembimbing untuk kasus tim); catat `--durasi` dan `--perangkat`.
-- `data_hash` dihitung dari berkas di `data/MANIFEST.json` dan split; jangan diisi manual.
-
-## Jalur model
-
-| Jalur | Keluarga | Modul |
-|---|---|---|
-| `cnn` | CNN (1D/2D sesuai data) | 05 |
-| `tl` | Transfer learning / fine-tuning model pralatih | 06 |
-| `rnn` | RNN → LSTM/GRU | 07–08 |
-| `trf` | Transformer encoder | 09 |
-| `ae` | Autoencoder → representasi untuk klasifikasi/regresi/anomali | — |
-
-Pembimbing boleh menyesuaikan pilihan jalur dengan sifat data kasus tim. Syarat semua model:
-optimizer dengan alasan tertulis, ≥ 1 regularisasi, tuning hyperparameter dengan catatan
-pencarian, ≥ 2 ablation, 3 seed pada konfigurasi akhir.
-
-Lisensi: MIT. Repo ini masuk Galeri Capstone sebagai portofolio setelah semester berakhir.
+- `src/protokol/`: pemuat dan protokol data tim.
+- `models/<nim>/`: kode eksperimen, catatan, dan ablation.
+- `results/<nim>/`: metrik/prediksi eksperimen kecil; bobot model dan data mentah tidak dilacak.
+- `reports/`: laporan individu, tim, dan tabel hasil.

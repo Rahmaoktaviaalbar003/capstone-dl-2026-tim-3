@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import importlib
+import json
 import random
 import sys
 import time
@@ -624,7 +625,7 @@ def main() -> None:
         "n_val": int(_["n_val"]), "n_test": 0, "durasi_detik": round(durasi, 1),
     }
     (out / "metrics.json").write_text(json.dumps(hasil, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps(hasil["metrik"], ensure_ascii=False), "→", out / "metrics.json")
+    print(json.dumps(hasil["metrik"], ensure_ascii=False), "->", out / "metrics.json")
 
 
 if __name__ == "__main__":

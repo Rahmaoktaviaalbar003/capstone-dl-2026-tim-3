@@ -2,10 +2,16 @@
 
 | NIM | Model | seed | val_acc | val_macro_f1 | test_acc | durasi (s) | perangkat |
 |---|---|---|---|---|---|---|---|
-| baseline | baseline (non-DL: svm_rbf + mfcc_delta, batas bawah) | 3 | 0.8438 | 0.7823 | — | 0.1 | cpu laptop |
-| 123450003 | tl | 1 | 0.7500 | 0.6667 | nan | 195 | cpu |
-| 123450042 | cnn | 1 | 0.7188 | 0.5385 | nan | 76 | cpu laptop |
-| 123450099 | ae | 1 | 0.6250 | 0.4514 | nan | 34 | cpu laptop |
-| 123450124 | rnn | 3 | 0.8000 | 0.7917 | nan | 13 | cpu laptop |
-
-*(Catatan pembanding non-DL: angka starter mentah `src/common/baseline.py` pada `seed=2026` adalah `val_acc=0.5312`, `val_macro_f1=0.5195`; setelah ablation fitur `mfcc_delta` + `class_weight=balanced` pada Sprint 2, rata-rata 3 seed non-DL (`seed 1, 2, 3`) adalah `val_acc=0.8438 ± 0.0000`, `val_macro_f1=0.7823 ± 0.0000`, `n_val=32`, `data_hash=3630886cc3b357c2dd05e21ffcb820f3`.)*
+| baseline | mlp dosen | 1 | 0.5000 | 0.4921 | — | 0 | cpu laptop |
+| 123450003 | tl | 1 | 0.6875 | 0.6364 | — | 105 | cpu |
+| 123450003 | tl | 2 | 0.7500 | 0.7091 | — | 107 | cpu |
+| 123450003 | tl | 3 | 0.6562 | 0.5211 | — | 105 | cpu |
+| 123450042 | cnn | 1 | 0.7500 | 0.4286 | — | 13 | cpu laptop |
+| 123450042 | cnn | 2 | 0.6875 | 0.6364 | — | 13 | cpu laptop |
+| 123450042 | cnn | 3 | 0.7500 | 0.5897 | — | 14 | cpu laptop |
+| 123450099 | ae | 1 | 0.6667 | 0.5739 | — | 21 | cpu laptop |
+| 123450099 | ae | 2 | 0.6667 | 0.5739 | — | 20 | cpu laptop |
+| 123450099 | ae | 3 | 0.7000 | 0.6000 | — | 20 | cpu laptop |
+| 123450124 | rnn | 1 | 0.6875 | 0.4074 | — | 21 | cpu laptop |
+| 123450124 | rnn | 2 | 0.6875 | 0.5833 | — | 21 | cpu laptop |
+| 123450124 | rnn | 3 | 0.5625 | 0.3600 | — | 30 | cpu laptop |\n
