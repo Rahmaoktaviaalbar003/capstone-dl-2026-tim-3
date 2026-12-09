@@ -32,7 +32,6 @@ from torch.utils.data import DataLoader, TensorDataset
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from src.common import split  # noqa: E402
 from src.protokol import data as protokol_data  # noqa: E402
 from src.protokol.data import muat  # noqa: E402
 
@@ -43,7 +42,7 @@ HASIL = ROOT / "results" / NIM
 KELAS_LATAR = 0
 KELAS_TARGET = 1
 KELAS_PENGECOH = 2
-FRASA_PENGECOH = {"halo teman", "meja makan"}
+FRASA_PENGECOH = set(protokol_data.FRASA_PENGECOH)
 
 DEFAULT_MEAN = (0.485, 0.456, 0.406)
 DEFAULT_STD = (0.229, 0.224, 0.225)
@@ -82,24 +81,7 @@ def baca_argumen() -> argparse.Namespace:
     return p.parse_args()
 
 
-def muat_meta_ucapan() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Muat label teks ucapan dari SESI_TAR selaras dengan split peserta src.protokol.data.muat()."""
-    import io
-    import tarfile
-
-    with tarfile.open(protokol_data.SESI_TAR, "r:gz") as ts:
-        f_lbl = ts.extractfile("sesi-20261116-150602/label.csv")
-        rows = list(csv.DictReader(io.TextIOWrapper(f_lbl, encoding="utf-8")))
-
-    ucapan = np.asarray([r["ucapan"].strip() for r in rows])
-    partisipan = np.asarray([r["partisipan"].strip() for r in rows])
-
-    unik_peserta = np.sort(np.unique(partisipan))
-    urutan = np.random.default_rng(split.SEED_SPLIT).permutation(unik_peserta)
-    m_tr = np.isin(partisipan, urutan[:5].tolist())
-    m_va = np.isin(partisipan, urutan[5:6].tolist())
-    m_te = np.isin(partisipan, urutan[6:8].tolist())
-    return ucapan[m_tr], ucapan[m_va], ucapan[m_te]
+muat_meta_ucapan = protokol_data.muat_meta_ucapan
 
 
 def petakan_label_kelas(ucapan_arr: np.ndarray, mode_kelas: str) -> np.ndarray:
@@ -768,7 +750,7 @@ def main() -> None:
     mulai = time.time()
 
     # 1. Data asli dari protokol tim (tanpa bocor ke uji saat normal)
-    X_tr, y_tr_bin, X_va, y_va_bin, X_te, _ = muat()
+    X_tr, y_tr_bin, X_va, y_va_bin, X_te, _ = muat(sertakan_uji=args.final)
     y_tr_bin = np.asarray(y_tr_bin, dtype=np.int64).ravel()
     y_va_bin = np.asarray(y_va_bin, dtype=np.int64).ravel()
     ucapan_tr, ucapan_va, _ = muat_meta_ucapan()

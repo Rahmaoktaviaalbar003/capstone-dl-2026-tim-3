@@ -242,7 +242,7 @@ def latih_satu_run(
     torch.set_num_threads(2)
     seed_everything(seed)
     device = torch.device("cpu")
-    Xtr_raw, ytr, Xva_raw, yva, Xte_raw, _ = data.muat()
+    Xtr_raw, ytr, Xva_raw, yva, Xte_raw, _ = data.muat(sertakan_uji=final)
     Xtr, Xva, Xte = _siapkan_fitur(Xtr_raw, Xva_raw, Xte_raw if final else None)
 
     ytr_arr = np.asarray(ytr, dtype=np.int64)
