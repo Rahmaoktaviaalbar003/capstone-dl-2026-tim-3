@@ -1,8 +1,10 @@
-"""Jalur RNN -> LSTM/GRU untuk deteksi kata bangun 'Halo Meja' — NIM 123450124.
+"""Jalur RNN -> LSTM/GRU untuk deteksi kata bangun 'Halo Meja' — NIM 123450124 (Sprint 2).
 
-Mengadaptasi protokol M07 (penanganan deret & gradient clipping) dan M08
-(perbandingan adil RNN/GRU/LSTM dengan penyetaraan anggaran parameter) pada
-masukan spektrogram Log-Mel (64 pita mel x 100 frame waktu).
+Mengadaptasi protokol M07/M08 (penyetaraan anggaran parameter & gradient clipping)
+serta penyempurnaan Sprint 2:
+- Koreksi pasangan label-audio +2 (A1 bawaan via src.protokol.data; A0 via --geser 0)
+- Skema kelas biner (K0) vs tiga kelas tegas Halo Meja / pengecoh / latar (K1)
+- Pemilihan ambang probabilitas berbasis validasi untuk menekan salah picu pengecoh (T0 vs T1)
 
     python models/123450124/run.py --seed 1 [--final]
 """
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import os
 import random
 import subprocess
 import sys
@@ -159,7 +162,7 @@ def _bangun_model(
 def _siapkan_fitur(
     Xtr: np.ndarray, Xva: np.ndarray, Xte: np.ndarray | None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Standarkan per pita mel (sumbu fitur) hanya memakai statistik X_train, lalu ubah ke (N, T, F)."""
+    """Standarkan per pita mel hanya memakai statistik X_train, lalu transpos ke (N, T, F)."""
     mu = Xtr.mean(axis=(0, 2), keepdims=True)
     sd = Xtr.std(axis=(0, 2), keepdims=True) + 1e-6
 
@@ -171,6 +174,19 @@ def _siapkan_fitur(
     Xva_n = _norm_dan_transpos(Xva)
     Xte_n = _norm_dan_transpos(Xte) if Xte is not None else None
     return Xtr_n, Xva_n, Xte_n
+
+
+def _petakan_target(ucapan: np.ndarray, mode_kelas: str) -> np.ndarray:
+    """Petakan label teks ucapan ke kelas biner (K0) atau 3 kelas tegas (K1)."""
+    if mode_kelas == "biner":
+        return (ucapan == "HALO MEJA").astype(np.int64)
+    if mode_kelas == "3kelas":
+        # 0 = latar (diam), 1 = HALO MEJA (target), 2 = frasa pengecoh (halo teman / meja makan)
+        y = np.zeros(len(ucapan), dtype=np.int64)
+        y[ucapan == "HALO MEJA"] = 1
+        y[np.isin(ucapan, data.FRASA_PENGECOH)] = 2
+        return y
+    raise ValueError(f"mode_kelas tidak dikenal: {mode_kelas}")
 
 
 def _augmentasi_batch(xb, rng: np.random.Generator):
@@ -189,13 +205,11 @@ def _augmentasi_batch(xb, rng: np.random.Generator):
             out[i, :-s, :] = xb[i, s:, :]
             out[i, -s:, :] = 0.0
 
-        # Time mask (maks 12 frame)
         tw = int(rng.integers(0, 13))
         if tw > 0:
             t0 = int(rng.integers(0, max(1, t_len - tw + 1)))
             out[i, t0 : t0 + tw, :] = 0.0
 
-        # Frequency mask (maks 8 pita mel)
         fw = int(rng.integers(0, 9))
         if fw > 0:
             f0 = int(rng.integers(0, max(1, f_len - fw + 1)))
@@ -215,10 +229,32 @@ def _hitung_macro_f1(y: np.ndarray, p: np.ndarray) -> float:
     return float(np.mean(f1s))
 
 
+def ukur_pada_ambang(
+    prob_val: np.ndarray,
+    ucapan_va: np.ndarray,
+    ambang: float,
+) -> dict:
+    """Hitung metrik biner + recall/salah picu pengecoh/latar pada ambang tertentu."""
+    y_bin = (ucapan_va == "HALO MEJA").astype(np.int64)
+    pred = (prob_val >= ambang).astype(np.int64)
+    val_acc = float((pred == y_bin).mean())
+    val_f1 = _hitung_macro_f1(y_bin, pred)
+    mu = data.metrik_ucapan(ucapan_va, pred)
+    return {
+        "ambang": round(float(ambang), 4),
+        "val_acc": round(val_acc, 6),
+        "val_macro_f1": round(val_f1, 6),
+        **{k: round(float(v), 6) if isinstance(v, float) else int(v) for k, v in mu.items()},
+    }
+
+
 def latih_satu_run(
     seed: int,
     final: bool = False,
     *,
+    geser: int | None = None,
+    mode_kelas: str = "biner",
+    ambang: float = 0.5,
     sel: str = "gru",
     hidden: int = 64,
     epochs: int = 45,
@@ -232,8 +268,9 @@ def latih_satu_run(
     num_layers: int = 1,
     pakai_aug: bool = True,
     pakai_class_weight: bool = True,
+    dataset_preloaded: tuple | None = None,
     verbose: bool = True,
-) -> tuple[np.ndarray, np.ndarray | None, dict]:
+) -> tuple[np.ndarray, np.ndarray | None, dict, np.ndarray, np.ndarray]:
     """Latih satu konfigurasi model pada satu seed dan kembalikan prediksi + ringkasan metrik."""
     import torch
     from torch import nn
@@ -242,11 +279,19 @@ def latih_satu_run(
     torch.set_num_threads(2)
     seed_everything(seed)
     device = torch.device("cpu")
-    Xtr_raw, ytr, Xva_raw, yva, Xte_raw, _ = data.muat(sertakan_uji=final)
-    Xtr, Xva, Xte = _siapkan_fitur(Xtr_raw, Xva_raw, Xte_raw if final else None)
 
-    ytr_arr = np.asarray(ytr, dtype=np.int64)
-    yva_arr = np.asarray(yva, dtype=np.int64)
+    geser_aktif = data.mode_geser(geser)
+    if dataset_preloaded is not None:
+        (Xtr_raw, ucapan_tr), (Xva_raw, ucapan_va), (Xte_raw, _) = dataset_preloaded
+    else:
+        (Xtr_raw, ucapan_tr), (Xva_raw, ucapan_va), (Xte_raw, _) = data.muat_primer(
+            geser=geser_aktif, sertakan_uji=final
+        )
+
+    Xtr, Xva, Xte = _siapkan_fitur(Xtr_raw, Xva_raw, Xte_raw if final else None)
+    num_classes = 3 if mode_kelas == "3kelas" else 2
+    ytr_arr = _petakan_target(ucapan_tr, mode_kelas)
+    yva_arr = _petakan_target(ucapan_va, mode_kelas)
 
     ds_tr = TensorDataset(torch.from_numpy(Xtr), torch.from_numpy(ytr_arr))
     gen = torch.Generator().manual_seed(seed)
@@ -260,17 +305,19 @@ def latih_satu_run(
         pooling=pooling,
         num_layers=num_layers,
         input_dim=Xtr.shape[2],
-        num_classes=2,
+        num_classes=num_classes,
     ).to(device)
 
     if pakai_class_weight:
-        counts = np.bincount(ytr_arr, minlength=2).astype(np.float32)
-        weights = len(ytr_arr) / (2.0 * np.maximum(counts, 1.0))
-        kriteria = nn.CrossEntropyLoss(weight=torch.tensor(weights, device=device))
+        counts = np.bincount(ytr_arr, minlength=num_classes).astype(np.float32)
+        weights = len(ytr_arr) / (float(num_classes) * np.maximum(counts, 1.0))
+        w_t = torch.tensor(weights, device=device)
+        kriteria = nn.CrossEntropyLoss(weight=w_t)
+        kriteria_val = nn.CrossEntropyLoss(weight=w_t)
     else:
         kriteria = nn.CrossEntropyLoss()
+        kriteria_val = nn.CrossEntropyLoss()
 
-    kriteria_val = nn.CrossEntropyLoss(reduction="sum")
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epochs, 1))
     aug_rng = np.random.default_rng(seed + 1000)
@@ -305,9 +352,8 @@ def latih_satu_run(
         model.eval()
         with torch.no_grad():
             logits_va = model(Xva_t)
-            val_loss = kriteria_val(logits_va, yva_t).item() / len(yva_arr)
+            val_loss = kriteria_val(logits_va, yva_t).item()
             pred_va_ep = logits_va.argmax(dim=1).cpu().numpy()
-            # Hindari checkpoint awal yang menebak satu kelas konstan jika ada pilihan lebih baik
             n_uniq = len(np.unique(pred_va_ep))
             skor_seleksi = val_loss + (0.25 if n_uniq < 2 and ep < epochs // 2 else 0.0)
             if skor_seleksi < best_loss:
@@ -320,23 +366,17 @@ def latih_satu_run(
     model.eval()
     with torch.no_grad():
         logits_va = model(Xva_t)
-        val_loss_final = kriteria_val(logits_va, yva_t).item() / len(yva_arr)
-        pred_val = logits_va.argmax(dim=1).cpu().numpy().astype(np.int64)
-        pred_test = (
-            model(torch.from_numpy(Xte).to(device)).argmax(dim=1).cpu().numpy().astype(np.int64)
-            if final and Xte is not None
-            else None
-        )
+        val_loss_final = kriteria_val(logits_va, yva_t).item()
+        prob_val = torch.softmax(logits_va, dim=1)[:, 1].cpu().numpy().astype(np.float32)
+        pred_val = (prob_val >= ambang).astype(np.int64)
+        if final and Xte is not None:
+            logits_te = model(torch.from_numpy(Xte).to(device))
+            prob_te = torch.softmax(logits_te, dim=1)[:, 1].cpu().numpy()
+            pred_test = (prob_te >= ambang).astype(np.int64)
+        else:
+            pred_test = None
 
-    val_acc = float((pred_val == yva_arr).mean())
-    val_f1 = _hitung_macro_f1(yva_arr, pred_val)
-    tp = int(((pred_val == 1) & (yva_arr == 1)).sum())
-    fn = int(((pred_val == 0) & (yva_arr == 1)).sum())
-    fp = int(((pred_val == 1) & (yva_arr == 0)).sum())
-    tn = int(((pred_val == 0) & (yva_arr == 0)).sum())
-    recall = tp / max(tp + fn, 1)
-    fpr = fp / max(fp + tn, 1)
-
+    metrik_va = ukur_pada_ambang(prob_val, ucapan_va, ambang)
     enc_p = sum(p.numel() for p in model.encoder.parameters())
     head_p = sum(p.numel() for p in model.input_norm.parameters()) + sum(
         p.numel() for p in model.head.parameters()
@@ -344,6 +384,8 @@ def latih_satu_run(
     tot_p = sum(p.numel() for p in model.parameters())
 
     ringkas = {
+        "geser": geser_aktif,
+        "mode_kelas": mode_kelas,
         "sel": sel,
         "hidden": hidden,
         "bidirectional": bidirectional,
@@ -359,43 +401,47 @@ def latih_satu_run(
         "pakai_aug": pakai_aug,
         "pakai_class_weight": pakai_class_weight,
         "seed": seed,
+        "n_train": int(len(Xtr)),
+        "n_val": int(len(Xva)),
         "encoder_params": enc_p,
         "head_params": head_p,
         "total_params": tot_p,
         "val_loss": round(float(val_loss_final), 6),
-        "val_acc": round(val_acc, 6),
-        "val_macro_f1": round(val_f1, 6),
-        "val_recall": round(float(recall), 6),
-        "val_fpr": round(float(fpr), 6),
-        "tp": tp,
-        "fp": fp,
-        "fn": fn,
-        "tn": tn,
+        **metrik_va,
         "grad_norm_mean": round(float(np.mean(grad_norms)), 4),
         "grad_norm_max": round(float(np.max(grad_norms)), 4),
         "durasi_detik": round(float(durasi), 2),
     }
     if verbose:
         print(
-            f"[{sel.upper()} H={hidden} dir={'bi' if bidirectional else 'uni'} "
-            f"pool={pooling} seed={seed}] best_ep={best_epoch}/{epochs} "
-            f"val_loss={val_loss_final:.4f} acc={val_acc:.4f} f1={val_f1:.4f} "
-            f"rec={recall:.2f} fp={fp} params={tot_p:,} ({durasi:.1f}s)"
+            f"[{sel.upper()} H={hidden} geser=+{geser_aktif} kelas={mode_kelas} "
+            f"thr={ambang:.2f} seed={seed}] best_ep={best_epoch}/{epochs} "
+            f"acc={metrik_va['val_acc']:.4f} f1={metrik_va['val_macro_f1']:.4f} "
+            f"rec={metrik_va['val_recall_jumlah']}/{metrik_va['val_recall_total']} "
+            f"({metrik_va['val_recall']:.2%}) "
+            f"fp_peng={metrik_va['val_salah_picu_pengecoh_jumlah']}/{metrik_va['val_salah_picu_pengecoh_total']} "
+            f"({metrik_va['val_salah_picu_pengecoh']:.2%}) "
+            f"fp_lat={metrik_va['val_salah_picu_latar_jumlah']}/{metrik_va['val_salah_picu_latar_total']} "
+            f"({durasi:.1f}s)",
+            flush=True,
         )
-    return pred_val, pred_test, ringkas
+    return pred_val, pred_test, ringkas, prob_val, ucapan_va
 
 
 def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None]:
     """Kembalikan (pred_val, pred_test|None) dengan konfigurasi akhir terpilih."""
-    pred_val, pred_test, _ = latih_satu_run(seed=seed, final=final)
+    pred_val, pred_test, _, _, _ = latih_satu_run(seed=seed, final=final)
     return pred_val, pred_test
 
 
-def main() -> None:
+def bangun_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
     ap.add_argument("--perangkat", default="cpu laptop")
+    ap.add_argument("--geser", type=int, default=None, choices=[0, 2])
+    ap.add_argument("--mode-kelas", default="biner", choices=["biner", "3kelas"])
+    ap.add_argument("--ambang", type=float, default=0.5)
     ap.add_argument("--sel", default="gru", choices=["rnn", "gru", "lstm"])
     ap.add_argument("--hidden", type=int, default=64)
     ap.add_argument("--epochs", type=int, default=45)
@@ -409,12 +455,20 @@ def main() -> None:
     ap.add_argument("--unidirectional", action="store_true")
     ap.add_argument("--tanpa-aug", action="store_true")
     ap.add_argument("--tanpa-class-weight", action="store_true")
-    a = ap.parse_args()
+    return ap
+
+
+def main() -> None:
+    a = bangun_parser().parse_args()
+    geser_aktif = data.mode_geser(a.geser)
 
     t0 = time.time()
-    pred_val, pred_test, _ = latih_satu_run(
+    pred_val, pred_test, _, _, _ = latih_satu_run(
         seed=a.seed,
         final=a.final,
+        geser=geser_aktif,
+        mode_kelas=a.mode_kelas,
+        ambang=a.ambang,
         sel=a.sel,
         hidden=a.hidden,
         epochs=a.epochs,
@@ -453,7 +507,8 @@ def main() -> None:
     if pred_test is not None:
         np.save(out / "pred_test.npy", np.asarray(pred_test))
         perintah += ["--pred-test", str(out / "pred_test.npy")]
-    subprocess.run(perintah, check=True, cwd=AKAR)
+    env = dict(os.environ, HALOMEJA_GESER=str(geser_aktif))
+    subprocess.run(perintah, check=True, cwd=AKAR, env=env)
 
 
 if __name__ == "__main__":

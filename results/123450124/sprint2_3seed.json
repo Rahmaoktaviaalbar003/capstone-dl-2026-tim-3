@@ -1,0 +1,109 @@
+{
+  "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+  "geser": 2,
+  "konfigurasi": {
+    "sel": "gru",
+    "hidden": 64,
+    "pooling": "mean_max",
+    "mode_kelas": "biner",
+    "ambang": 0.5,
+    "epochs": 45
+  },
+  "runs": [
+    {
+      "metrik": {
+        "val_acc": 0.633333,
+        "val_macro_f1": 0.548564,
+        "val_recall_jumlah": 3.0,
+        "val_recall_total": 7.0,
+        "val_recall": 0.428571,
+        "val_salah_picu_pengecoh_jumlah": 5.0,
+        "val_salah_picu_pengecoh_total": 15.0,
+        "val_salah_picu_pengecoh": 0.333333,
+        "val_salah_picu_latar_jumlah": 2.0,
+        "val_salah_picu_latar_total": 8.0,
+        "val_salah_picu_latar": 0.25
+      },
+      "seed": 1,
+      "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+      "geser": 2,
+      "perangkat": "cpu laptop",
+      "model": "rnn",
+      "n_val": 30,
+      "n_test": 0,
+      "durasi_detik": 17.4
+    },
+    {
+      "metrik": {
+        "val_acc": 0.666667,
+        "val_macro_f1": 0.573864,
+        "val_recall_jumlah": 3.0,
+        "val_recall_total": 7.0,
+        "val_recall": 0.428571,
+        "val_salah_picu_pengecoh_jumlah": 5.0,
+        "val_salah_picu_pengecoh_total": 15.0,
+        "val_salah_picu_pengecoh": 0.333333,
+        "val_salah_picu_latar_jumlah": 1.0,
+        "val_salah_picu_latar_total": 8.0,
+        "val_salah_picu_latar": 0.125
+      },
+      "seed": 2,
+      "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+      "geser": 2,
+      "perangkat": "cpu laptop",
+      "model": "rnn",
+      "n_val": 30,
+      "n_test": 0,
+      "durasi_detik": 19.9
+    },
+    {
+      "metrik": {
+        "val_acc": 0.566667,
+        "val_macro_f1": 0.499358,
+        "val_recall_jumlah": 3.0,
+        "val_recall_total": 7.0,
+        "val_recall": 0.428571,
+        "val_salah_picu_pengecoh_jumlah": 6.0,
+        "val_salah_picu_pengecoh_total": 15.0,
+        "val_salah_picu_pengecoh": 0.4,
+        "val_salah_picu_latar_jumlah": 3.0,
+        "val_salah_picu_latar_total": 8.0,
+        "val_salah_picu_latar": 0.375
+      },
+      "seed": 3,
+      "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+      "geser": 2,
+      "perangkat": "cpu laptop",
+      "model": "rnn",
+      "n_val": 30,
+      "n_test": 0,
+      "durasi_detik": 17.2
+    }
+  ],
+  "agregat": {
+    "val_acc": {
+      "rerata": 0.622222,
+      "sd_sampel": 0.050917
+    },
+    "val_macro_f1": {
+      "rerata": 0.540595,
+      "sd_sampel": 0.037887
+    },
+    "val_recall": {
+      "rerata": 0.428571,
+      "sd_sampel": 0.0
+    },
+    "val_salah_picu_pengecoh": {
+      "rerata": 0.355555,
+      "sd_sampel": 0.03849
+    },
+    "val_salah_picu_latar": {
+      "rerata": 0.25,
+      "sd_sampel": 0.125
+    },
+    "durasi_detik": {
+      "rerata": 18.17,
+      "sd_sampel": 1.5
+    }
+  }
+}
