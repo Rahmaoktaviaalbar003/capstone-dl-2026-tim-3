@@ -1,45 +1,41 @@
-# Laporan tim — Tim 3
+# Laporan Tim 3 PRISMA — Deteksi kata bangun “Halo Meja”
 
-Satu dokumen bersama, enam bagian. Angka di bagian Hasil ditarik dari `results/*/metrics.json`
-(tabel otomatis: `reports/hasil_komparasi.md` dari `python run_all.py`).
+## Ringkasan dan pertanyaan
 
-## Ringkasan
-Membandingkan kinerja jalur pembanding (*baseline*) non-*deep learning* dengan empat jalur arsitektur *deep learning* (*Transfer Learning*, CNN dari nol, *Autoencoder*, dan RNN/LSTM/GRU) pada dataset utama proyek menggunakan protokol pembagian data yang seragam (`data_hash = 3630886cc3b357c2dd05e21ffcb820f3`). Pada Sprint 0/1, *baseline* starter (`src/common/baseline.py`, Regresi Logistik NumPy pada log-mel `flatten`) mencatat batas bawah mentah `val_acc` **0.5312** dan `val_macro_f1` **0.5195** (`seed=2026`). Pada Sprint 2, setelah dilakukan ablation fitur dan bobot kelas (`models/123450003/baseline_nondl.py`), konfigurasi non-DL ringan (`SVM-RBF + MFCC+delta + class_weight=balanced`) mencatat batas bawah pembanding Sprint 2 sebesar `val_acc` **0.8438 ± 0.0000** dan `val_macro_f1` **0.7823 ± 0.0000** (rerata 3 seed: `1, 2, 3`, `N_val=32`).
+Kami membandingkan baseline non-DL, Transfer Learning, CNN, Autoencoder, dan RNN untuk mendeteksi ucapan “Halo Meja” di audio lingkungan meja. Pertanyaan evaluasinya mencakup recall kata bangun dan salah picu pada frasa pengecoh (`halo teman`, `meja makan`) serta latar. Hasil lengkap per jalur dan ringkasan portofolio tersedia di [README](../README.md).
 
-## Protokol
-* **Pembagian Data (*Split*):** Menggunakan *split* beku (`seed 2026`) melalui modul protokol tim (`src/common/split.py`) agar seluruh jalur model dievaluasi pada partisi data validasi dan uji yang identik.
-* **Metrik Evaluasi:** Menggunakan `val_acc` dan `val_macro_f1` selama pengembangan serta `test_acc` untuk evaluasi akhir.
-* **Anggaran & Reproduksibilitas:** Setiap jalur model dijalankan menggunakan konfigurasi seed yang ditetapkan dengan pencatatan durasi eksekusi dan perangkat keras pada `metrics.json`.
-* **Evaluasi Data Uji:** Data uji (`pred_test.npy`) tidak pernah digunakan untuk penyetelan hiperparameter maupun penentuan ambang batas (*threshold*), dan hanya dievaluasi satu kali pada tahap akhir sprint oleh Penjaga Data & Evaluasi (Feby Wulandari).
+## Data dan protokol
 
-## Hasil
-Tabel komparasi sementara (batas bawah *baseline* non-DL telah tercatat dari `results/baseline/metrics.json` dan `results/baseline/sprint2_3seed.json`):
+Eksperimen Sprint 2 memakai arsip Sprint 1 yang sama dan tidak mengambil data baru. `data/MANIFEST.json` mencatat dua arsip sumber dan hash `3630886cc3b357c2dd05e21ffcb820f3`. Pembagian dibekukan dengan seed 2026. Data uji tidak digunakan di Sprint 2 (`n_test=0` pada hasil AE akhir). Audio diubah menjadi fitur log-Mel; beberapa eksperimen menggunakan penyelarasan label `+2` per peserta.
 
-| Jalur / Model | Deskripsi | `val_acc` | `val_macro_f1` | Jumlah Parameter | Durasi (detik) | `test_acc` (sekali) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline Starter (Mentah)** | Regresi Logistik NumPy (`src/common/baseline.py`, `seed=2026`, `flatten_raw`) | `0.5312` | `0.5195` | - (Non-DL) | `0.1` | *Tidak diuji* |
-| **Baseline Non-DL (Batas Bawah Sprint 2)** | `SVM-RBF + MFCC+delta (80 dim) + balanced` (`models/123450003/baseline_nondl.py`, rerata 3 seed) | `0.8438 ± 0.0000` | `0.7823 ± 0.0000` | - (Non-DL) | `0.1` | *Menunggu evaluasi akhir* |
-| **Transfer Learning** (`123450003`) | *Transfer learning / fine-tuning* (`models/123450003/run.py`) | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
-| **CNN dari nol** | Arsitektur *Convolutional Neural Network* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
-| **Autoencoder** (`123450099`) | 2D Conv Denoising AE (`models/123450099/run.py`, rerata 3 seed) | `0.600000` | `0.424603` | `82,466` | `13.1` | *Menunggu evaluasi akhir* |
-| **RNN / LSTM / GRU** | Model sekuensial rekuren | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Dalam proses* | *Menunggu evaluasi akhir* |
+Audit sesi menemukan kekurangan material: 66 kondisi tidak memiliki sampel IMU dan daya, 253 kondisi memiliki kurang dari 350 sampel IMU/detik, dan lembar sesi operator belum ditemukan. Rekaman audio berjalan pada 48 kHz, bukan 16 kHz seperti panduan, dan 12 kondisi melintasi batas file WAV. Data ini cukup untuk eksperimen audio validasi yang dilaporkan, tetapi tidak mendukung klaim kinerja perangkat/telemetri atau alarm palsu per jam pada audio kontinu. Rincian ada di [catatan audit sesi](../data/CATATAN-SESI.md).
 
-* **Analisis Kesalahan (Baseline Non-DL):** Pada *baseline* starter (`flatten_raw` 6.400 dimensi, `val_acc` 0.5312 / `val_macro_f1` 0.5195 di `seed=2026`), dimensi terlalu tinggi dibanding jumlah data latih (`N_tr=160`) sehingga banyak salah picu pada pengecoh (`0.4375` di `seed=1`). Setelah ekstraksi `MFCC+delta` (80 dimensi) dan penyeimbangan bobot kelas (`balanced`), `SVM-RBF` menurunkan salah picu pengecoh ke `0.0625` (1/16) dengan `val_recall=0.6250`.
+## Hasil validasi tiga seed
 
-## Analisis
-* **Fakta Eksperimen:** *Baseline* starter menghasilkan `val_acc=0.5312` dan `val_macro_f1=0.5195` (`seed=2026`), sedangkan ablation non-DL Sprint 2 (`SVM-RBF + MFCC+delta + balanced`) meningkatkan performa ke `val_acc=0.8438 ± 0.0000` dan `val_macro_f1=0.7823 ± 0.0000` across 3 seed (`1, 2, 3`) pada `N_val=32`.
-* **Interpretasi:** Selisih besar antara fitur mentah `flatten_raw` (`val_macro_f1 <= 0.5475`) dan `mfcc_delta` (`0.7823`), serta kolapsnya kelas positif saat `class_weight=none` (`val_recall=0.0000` pada `SVM-RBF` dan `RF`), membuktikan bahwa representasi spektral ringkas dan penanganan ketidakseimbangan kelas (1:3) sangat menentukan pada data audio kecil.
-* **Dugaan:** Model non-DL ringan dengan fitur MFCC terkompresi sudah kuat sebagai pembanding pada klip 1 detik terisolasi (`N_val=32`), namun belum diuji pada rekaman program harian kontinu (FAH/jam nyata) maupun pergeseran domain jangka panjang, sehingga komparasi terhadap seluruh jalur *deep learning* tetap menjadi acuan utama tim.
+| Jalur / konfigurasi | `val_acc` rerata ± SD sampel | `val_macro_f1` rerata ± SD sampel | Validasi | Asal hasil |
+|---|---:|---:|---:|---|
+| Baseline starter MLP | 0,5000 (1 seed) | 0,4921 (1 seed) | n=32 | `run_all.py`, seed 1 |
+| Baseline non-DL SVM-RBF + MFCC-delta | 0,8438 ± 0,0000 | 0,7823 ± 0,0000 | n=32 | Runner non-DL khusus, seed 1–3 |
+| TL ResNet18 partial, ambang 0,30 | 0,6979 ± 0,0478 | 0,6222 ± 0,0948 | n=32 | `run_all.py`, seed 1–3 |
+| CNN 2D, dua cuplikan per interval | 0,7292 ± 0,0361 | 0,5516 ± 0,1090 | n=32 | `run_all.py`, seed 1–3 |
+| AE denoising 2D, laten 16, biner | 0,6778 ± 0,0192 | 0,5826 ± 0,0151 | n=30 | `run_all.py`, seed 1–3, koreksi label +2 |
+| BiGRU H=64 + mean-max | 0,6458 ± 0,0722 | 0,4502 ± 0,1177 | n=32 | `run_all.py`, seed 1–3 |
 
-## Rekomendasi
-Sesuai saran pembimbing, jalur *baseline* non-DL (`SVM-RBF + MFCC+delta + balanced`) dipertahankan di tabel sebagai **pembanding ringan dan batas bawah acuan tim** (dengan pembaruan fitur yang terukur dari `0.5195` ke `0.7823`), dan tidak dipaksakan langsung menjadi purwarupa B-min sebelum evaluasi data uji (`--final`) dan pengujian FAH kontinu; pemilihan model akhir akan ditentukan setelah seluruh jalur *deep learning* menyelesaikan evaluasi multi-seed di dalam batas anggaran komputasi.
+**Batas interpretasi:** angka empat jalur DL berasal dari reproduksi bersih `run_all.py` di Windows pada protokol cabang ini. AE memakai 30 pasangan validasi setelah koreksi label `+2`; jalur lain memakai 32. Baseline SVM memakai runner ablation terpisah. Karena itu tabel belum sepenuhnya seragam. Run-all hanya mencatat akurasi dan macro-F1 pada tabel komparasi; metrik salah picu belum tersedia untuk semua model. Skor pengecoh yang tersedia adalah proporsi pengecoh per kondisi, bukan false alarms per hour (FAH) dari audio kontinu. Ini bukan bukti generalisasi lintas peserta.
+
+## Kesimpulan dan batas prototipe
+
+AE adalah batas bawah/diagnostik untuk jalur representasi: konfigurasi akhirnya mendeteksi 3 dari 7 contoh target validasi dan salah memicu pada 4 dari 15 contoh pengecoh secara rata-rata tiga seed. K1 berbobot pengecoh menekan salah picu menjadi nol pada satu seed, tetapi juga tidak mendeteksi satu pun target (0/7), sehingga bukan konfigurasi akhir.
+
+Kami belum menetapkan purwarupa B-min. Baseline SVM belum mempunyai paket inferensi waktu nyata yang divalidasi; kandidat TL ResNet18 berukuran 43.652,99 KB dengan latensi CPU satu thread rata-rata 128,62 ms per klip, dan belum diuji pada audio kontinu beranotasi. Data belum cukup untuk menyatakan tingkat alarm palsu operasional.
 
 ## Pembagian kerja
-| Anggota | NIM | Jalur | Tugas sampingan | Bagian laporan yang ditulis |
-| :--- | :--- | :--- | :--- | :--- |
-| Rahma Oktavia Albar | 123450003 | Transfer learning / fine-tuning (+ Baseline) | Analis Utama | Ringkasan, Hasil (Baseline), Analisis |
-| Feby Wulandari | *(isi NIM)* | CNN dari nol | Penjaga Data & Evaluasi | Protokol, Evaluasi Data Uji |
-| Khansa Anyaveda Liyantri | 123450099 | Autoencoder (representasi) | Integrator | Hasil (Komparasi `run_all.py`), Analisis |
-| Muhammad Dzikra | *(isi NIM)* | RNN -> LSTM/GRU | Reproduksi & Demo | Rekomendasi, Pembagian kerja |
 
-Komponen yang tidak tersedia (bila ada): Hasil multi-seed lengkap dari keempat jalur model *deep learning* dan skor `test_acc` akhir belum diisi karena evaluasi data uji hanya dilakukan satu kali pada sprint terakhir.
+| Anggota | NIM | Jalur dan tugas |
+|---|---|---|
+| Rahma Oktavia Albar | 123450003 | Transfer Learning, baseline non-DL, analisis |
+| Feby Wulandari | 123450042 | CNN, penjaga data dan evaluasi |
+| Khansa Anyaveda Liyantri | 123450099 | Autoencoder, integrasi |
+| Muhammad Dzikra | 123450124 | RNN/BiGRU, reproduksi |
+
+Laporan individu: [TL](individu/123450003.md), [CNN](individu/123450042.md), [AE](individu/123450099.md), [RNN](individu/123450124.md). Penggunaan AI dicatat di [AI_LOG.md](../AI_LOG.md).
