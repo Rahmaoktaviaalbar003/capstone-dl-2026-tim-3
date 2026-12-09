@@ -1,0 +1,85 @@
+{
+  "model": "BiGRU (H=64, mean_max, A1/K0)",
+  "jalur": "rnn",
+  "nim": "123450124",
+  "seed_ekspor": 2,
+  "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+  "geser": 2,
+  "ambang": 0.5,
+  "onnx_path": "models/123450124/halo_meja_bigru.onnx",
+  "ukuran_bytes": 208469,
+  "ukuran_kb": 203.58,
+  "latensi_cpu_ms": {
+    "mean": 0.271,
+    "p50": 0.263,
+    "p95": 0.305,
+    "n_ulangan": 200
+  },
+  "max_abs_diff_pt_vs_ort": null,
+  "metrik_validasi_onnx": {
+    "ambang": 0.5,
+    "val_acc": 0.666667,
+    "val_macro_f1": 0.573864,
+    "val_recall_jumlah": 3,
+    "val_recall_total": 7,
+    "val_recall": 0.428571,
+    "val_salah_picu_pengecoh_jumlah": 5,
+    "val_salah_picu_pengecoh_total": 15,
+    "val_salah_picu_pengecoh": 0.333333,
+    "val_salah_picu_latar_jumlah": 1,
+    "val_salah_picu_latar_total": 8,
+    "val_salah_picu_latar": 0.125
+  },
+  "contoh_inferensi_validasi": [
+    {
+      "indeks_val": 8,
+      "peserta": "P08",
+      "label_asli": "HALO MEJA",
+      "kategori": "Target",
+      "skor_halo_meja": 0.5516,
+      "ambang": 0.5,
+      "keputusan": "HALO MEJA",
+      "cocok": true
+    },
+    {
+      "indeks_val": 20,
+      "peserta": "P08",
+      "label_asli": "HALO MEJA",
+      "kategori": "Target",
+      "skor_halo_meja": 0.5071,
+      "ambang": 0.5,
+      "keputusan": "HALO MEJA",
+      "cocok": true
+    },
+    {
+      "indeks_val": 12,
+      "peserta": "P08",
+      "label_asli": "halo teman",
+      "kategori": "Pengecoh",
+      "skor_halo_meja": 0.4002,
+      "ambang": 0.5,
+      "keputusan": "Bukan",
+      "cocok": true
+    },
+    {
+      "indeks_val": 19,
+      "peserta": "P08",
+      "label_asli": "meja makan",
+      "kategori": "Pengecoh",
+      "skor_halo_meja": 0.6744,
+      "ambang": 0.5,
+      "keputusan": "HALO MEJA",
+      "cocok": false
+    },
+    {
+      "indeks_val": 1,
+      "peserta": "P08",
+      "label_asli": "(diam)",
+      "kategori": "Latar",
+      "skor_halo_meja": 0.3516,
+      "ambang": 0.5,
+      "keputusan": "Bukan",
+      "cocok": true
+    }
+  ]
+}
