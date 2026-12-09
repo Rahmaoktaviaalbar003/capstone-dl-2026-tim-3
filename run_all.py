@@ -31,8 +31,8 @@ def main() -> None:
     ap.add_argument("--tanpa-baseline", action="store_true")
     a = ap.parse_args()
 
-    # Keep pretrained-backbone cache in the repo-local ignored directory so a
-    # clean clone can download it without relying on a machine-specific path.
+    # Simpan cache backbone pralatih di direktori repo yang diabaikan Git.
+    # Paksa UTF-8 pada proses anak agar CLI aman di konsol Windows CP1252.
     os.environ.setdefault("TORCH_HOME", str(AKAR / ".cache" / "torch"))
     os.environ.setdefault("PYTHONUTF8", "1")
 
