@@ -13,12 +13,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from src.common import manifest, split  # noqa: E402
+from src.protokol import data  # noqa: E402
 import run as ae_run  # noqa: E402
 
 NIM = Path(__file__).resolve().parent.name
 OUT = ROOT / "results" / NIM
-DATA_HASH = manifest.data_hash(f"split:{split.SEED_SPLIT}".encode())
+DATA_HASH = data.sidik_data()
 
 
 def _args(seed: int, *flags: str):

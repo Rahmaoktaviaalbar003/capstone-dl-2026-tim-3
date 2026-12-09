@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import copy
-import importlib
+import json
 import random
 import sys
 import time
@@ -26,7 +26,8 @@ from torch.utils.data import DataLoader, TensorDataset
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.common import manifest, split  # noqa: E402
+
+from src.protokol import data  # noqa: E402
 
 NIM = Path(__file__).resolve().parent.name
 JALUR = "ae"
@@ -433,20 +434,7 @@ def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray
     atur_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    # Sprint 2 memakai arsip Sprint 1 apa adanya. `geser=2` menerapkan
-    # penyelarasan label kondisi terhadap audio yang ditetapkan di Sprint 1.
-    jalur_tl = str(AKAR / "models" / "123450003")
-    if jalur_tl not in sys.path:
-        sys.path.insert(0, jalur_tl)
-    # Modul AE dan TL sama-sama bernama `run`; lepaskan alias AE sementara agar
-    # helper koreksi label memuat fungsi pemroses milik runner TL yang benar.
-    run_ae = sys.modules.pop("run", None)
-    try:
-        helper_shift = importlib.import_module("eksperimen_sprint2")
-    finally:
-        if run_ae is not None:
-            sys.modules["run"] = run_ae
-    Xtr, uc_tr, Xva, uc_va = helper_shift.muat_dataset_dengan_geser(args.geser)
+    (Xtr, uc_tr), (Xva, uc_va), _ = data.muat_primer(geser=args.geser)
     X_tr = siapkan_x(Xtr)
     X_va = siapkan_x(Xva)
     X_te = None
@@ -591,7 +579,7 @@ def bangun_parser() -> argparse.ArgumentParser:
     ap.add_argument("--tanpa-error", action="store_true", help="ablation: hanya pakai z tanpa error rekonstruksi")
     ap.add_argument("--joint-finetune", action="store_true", help="ablation: fine-tuning bersama AE + classifier")
     ap.add_argument("--detik-per-sampel", type=float, default=1.0)
-    ap.add_argument("--geser", type=int, choices=[0, 2], default=2,
+    ap.add_argument("--geser", type=int, choices=[0, 2], default=data.mode_geser(),
                     help="0=label/audio apa adanya (A0), 2=koreksi label Sprint 1 (A1)")
     ap.add_argument("--bobot-pengecoh", type=float, default=1.0,
                     help="bobot loss negatif halo teman/meja makan; >1 adalah K1")
@@ -619,7 +607,8 @@ def main() -> None:
     }
     hasil = {
         "metrik": metrik, "seed": int(args.seed),
-        "data_hash": manifest.data_hash(f"split:{split.SEED_SPLIT}".encode()),
+        "data_hash": data.sidik_data(),
+        "geser": data.mode_geser(args.geser),
         "perangkat": args.perangkat, "model": JALUR,
         "n_val": int(_["n_val"]), "n_test": 0, "durasi_detik": round(durasi, 1),
     }

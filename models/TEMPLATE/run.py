@@ -26,7 +26,7 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
 
     torch.manual_seed(seed)
     np.random.seed(seed)
-    Xtr, ytr, Xva, _, Xte, _ = data.muat()
+    Xtr, ytr, Xva, _, Xte, _ = data.muat(sertakan_uji=final)
     # ---- MODEL (contoh minimal; ganti dengan arsitektur jalur Anda) ----
     def ke_tensor(X):
         return torch.tensor(np.asarray(X, dtype=np.float32)).reshape(len(X), -1)
