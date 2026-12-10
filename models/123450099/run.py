@@ -409,12 +409,17 @@ def joint_finetune_model(
     clf.load_state_dict(best_clf)
 
 
-def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray | None, dict[str, float]]:
+def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray | None, dict]:
     """Latih 2D Conv-AE + Classifier Head dan kembalikan (pred_val, pred_test, info)."""
     atur_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
+    if getattr(args, "sebelum_koreksi", False):
+        Xtr, ytr, Xva, yva, _, ucapan_va = data.muat_sebelum_koreksi()
+        Xte = None
+    else:
+        Xtr, ytr, Xva, yva, Xte, _ = data.muat()
+        _, ucapan_va, _ = data.muat_meta()
     X_tr = siapkan_x(Xtr)
     X_va = siapkan_x(Xva)
     X_te = siapkan_x(Xte) if (args.final and Xte is not None) else None
@@ -491,40 +496,75 @@ def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray
         feat_va, _ = rakit_fitur(z_va, err_va, pakai_error=pakai_error, err_stats=err_stats)
 
     clf.eval()
+    thr = float(getattr(args, "threshold", 0.5))
     with torch.no_grad():
         prob_val = torch.sigmoid(clf(feat_va.to(device)).squeeze(1)).cpu().numpy()
-        pred_val = (prob_val >= 0.5).astype(np.int64)
+        pred_val = (prob_val >= thr).astype(np.int64)
 
         if X_te is not None:
             z_te, err_te = ekstrak_fitur_ae(ae, X_te, args.batch, device)
             feat_te, _ = rakit_fitur(z_te, err_te, pakai_error=pakai_error, err_stats=err_stats)
             prob_test = torch.sigmoid(clf(feat_te.to(device)).squeeze(1)).cpu().numpy()
-            pred_test = (prob_test >= 0.5).astype(np.int64)
+            pred_test = (prob_test >= thr).astype(np.int64)
         else:
             pred_test = None
 
-    # Statistik batas rekonstruksi & metrik Tim 3 (recall + FAH)
+    # Statistik batas rekonstruksi & metrik Tim 3 (recall + salah picu pengecoh + FAH)
     err_pos = float(err_va[y_va == 1, 0].mean().item()) if (y_va == 1).any() else 0.0
     err_neg = float(err_va[y_va == 0, 0].mean().item()) if (y_va == 0).any() else 0.0
-    tp = int(((pred_val == 1) & (y_va == 1)).sum())
-    fn = int(((pred_val == 0) & (y_va == 1)).sum())
-    fp = int(((pred_val == 1) & (y_va == 0)).sum())
-    n_neg_va = int((y_va == 0).sum())
-    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    jam_neg = n_neg_va * args.detik_per_sampel / 3600.0
-    fah = fp / jam_neg if jam_neg > 0 else 0.0
+    m_s2 = data.hitung_metrik_sprint2(y_va, pred_val, ucapan=ucapan_va, detik_per_sampel=args.detik_per_sampel)
 
     print(
         f"[AE-123450099] params={n_params_ae + n_params_clf} "
         f"| mse_pos={err_pos:.4f} mse_neg={err_neg:.4f}"
     )
-    print(f"[Metrik Tim 3] val_recall={recall:.4f} | val_alarm_palsu_per_jam={fah:.2f}")
+    print(
+        f"[Metrik Tim 3] val_recall={m_s2['recall']:.4f} | salah_picu_pengecoh={m_s2['salah_picu_pengecoh']:.4f} "
+        f"({m_s2['fp_pengecoh']}/{m_s2['n_pengecoh']}) | val_acc={m_s2['acc']:.4f} | val_f1={m_s2['macro_f1']:.4f} "
+        f"| val_alarm_palsu_per_jam={m_s2['fah']:.2f}"
+    )
 
-    info = {
+    info: dict = {
         "n_params": float(n_params_ae + n_params_clf),
-        "val_recall": recall,
-        "val_fah": fah,
+        "val_recall": m_s2["recall"],
+        "val_salah_picu_pengecoh": m_s2["salah_picu_pengecoh"],
+        "val_salah_picu_latar": m_s2["salah_picu_latar"],
+        "val_acc": m_s2["acc"],
+        "val_macro_f1": m_s2["macro_f1"],
+        "val_fah": m_s2["fah"],
+        "prob_val": prob_val,
+        "y_va": y_va,
+        "ucapan_va": ucapan_va,
     }
+    if getattr(args, "ukur_onnx", False):
+        class AEClassifierWrapper(nn.Module):
+            def __init__(self, ae_mod, clf_mod, mu_e, sd_e, use_err):
+                super().__init__()
+                self.ae = ae_mod
+                self.clf = clf_mod
+                self.use_err = use_err
+                if mu_e is not None:
+                    self.register_buffer("mu_e", mu_e)
+                    self.register_buffer("sd_e", sd_e)
+
+            def forward(self, x):
+                z, x_hat = self.ae(x)
+                if self.use_err:
+                    e_mse = ((x_hat - x) ** 2).mean(dim=(1, 2, 3))
+                    e_mae = (x_hat - x).abs().mean(dim=(1, 2, 3))
+                    err_v = (torch.stack([e_mse, e_mae], dim=1) - self.mu_e) / self.sd_e
+                    feat = torch.cat([z, err_v], dim=1)
+                else:
+                    feat = z
+                return self.clf(feat)
+
+        mu_e, sd_e = err_stats if (pakai_error and err_stats is not None) else (None, None)
+        wrapper = AEClassifierWrapper(ae, clf, mu_e, sd_e, pakai_error)
+        tmp_onnx = AKAR / "results" / NIM / "_tmp_ae.onnx"
+        info["onnx"] = data.ukur_onnx_cpu(wrapper, (1, 1, X_tr.shape[2], X_tr.shape[3]), tmp_onnx)
+        if tmp_onnx.exists():
+            tmp_onnx.unlink()
+        print(f"[ONNX AE] {info['onnx']}", flush=True)
     return pred_val, pred_test, info
 
 
@@ -543,9 +583,12 @@ def bangun_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--weight-decay", type=float, default=1e-4)
     ap.add_argument("--patience", type=int, default=6)
+    ap.add_argument("--threshold", type=float, default=0.55)
     ap.add_argument("--tanpa-denoising", action="store_true", help="ablation: matikan denoising & SpecAugment")
     ap.add_argument("--tanpa-error", action="store_true", help="ablation: hanya pakai z tanpa error rekonstruksi")
     ap.add_argument("--joint-finetune", action="store_true", help="ablation: fine-tuning bersama AE + classifier")
+    ap.add_argument("--sebelum-koreksi", action="store_true", help="ablation: protokol Sprint 1 sebelum koreksi")
+    ap.add_argument("--ukur-onnx", action="store_true")
     ap.add_argument("--detik-per-sampel", type=float, default=1.0)
     return ap
 
@@ -556,6 +599,8 @@ def main() -> None:
     t0 = time.time()
     pred_val, pred_test, _ = latih_dan_prediksi(args)
     durasi = time.time() - t0
+    if args.sebelum_koreksi:
+        return
 
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)

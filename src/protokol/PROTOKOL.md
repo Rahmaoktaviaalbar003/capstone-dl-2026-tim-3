@@ -8,24 +8,20 @@ Draf untuk ditinjau pembimbing. Protokol dibekukan setelah pull request disetuju
 | Sumber data | Data primer berasal dari rekaman eksperimen Tim 3. Sesi sintetis digunakan untuk verifikasi pemotongan dan pemuatan. Rekaman program harian digunakan untuk evaluasi alarm palsu. Data dari tim lain hanya digunakan sebagai data uji tambahan. |
 | Jenis tugas (`TUGAS`) | Klasifikasi biner. |
 | Target / label | `1` untuk `HALO MEJA`. `0` untuk contoh non-target seperti `halo teman`, `meja makan`, dan `(diam)`. |
-| Ukuran latih / validasi / uji | Simulasi menghasilkan 128 kondisi latih, 64 validasi, dan 64 uji. Ukuran data asli ditentukan setelah rekaman dan pembagian grup. |
+| Ukuran latih / validasi / uji | Data primer setelah koreksi geser +2 per blok partisipan (30 kondisi/partisipan): 150 latih (P04–P08), 30 validasi (P03), 60 uji (P01–P02). Simulasi menghasilkan 128 kondisi latih, 64 validasi, dan 64 uji. |
 | Anggaran komputasi | Maksimal 20 menit CPU laptop per run atau sesuai persetujuan pembimbing. |
 | Evaluasi data uji | Penjaga Data & Evaluasi menjalankan evaluasi satu kali pada sprint terakhir dengan `--final`. Konfigurasi dan ambang deteksi dipilih dari data validasi. |
-| `data_hash` saat dibekukan | Diisi dari `results/baseline/metrics.json` setelah baseline dijalankan. |
+| `data_hash` saat dibekukan | `3630886cc3b357c2dd05e21ffcb820f3` |
 
-## Pemotongan audio dan fitur
+## Pemotongan audio dan fitur (Koreksi Sprint 2 — L2)
 
-Audio menggunakan WAV PCM mono 16-bit pada 16 kHz. Buang satu detik pertama setiap kondisi. Untuk ucapan, cari puncak energi dengan jendela 25 ms, lalu ambil klip satu detik di sekitarnya. Geser batas klip bila perlu agar klip berada dalam interval yang tersisa. Untuk `(diam)`, ambil satu detik di tengah interval yang tersisa. Laporkan kondisi yang menyisakan kurang dari 16.000 sampel sebagai kesalahan.
+Audio primer berasal dari rekaman web 48 kHz mono 16-bit (`Microphone (NYK NEMESIS USB MIC) (0bda:5825)`) yang di-*resample* ke 16 kHz. Label kondisi dari `label.csv` digeser **+2 kondisi per blok partisipan** (30 kondisi/partisipan tanpa bocor antar-partisipan). Untuk menangkap **peristiwa ucapan** (bukan potongan kaku per kondisi kartu) dan meredam derau kipas berfrekuensi rendah, audio pada rentang `[t_mulai[i+2] + 1,0 s, t_selesai[i+2] + 1,5 s]` difilter *bandpass* 300–3500 Hz lalu diambil klip 1 detik (16.000 sampel) di sekitar puncak energi 50 ms pita suara secara seragam.
 
-Simulator menyimpan WAV sumber di `audio/` dan klip satu detik di `klip/`. Jika `label.csv` memuat kolom `berkas_klip`, `muat(folder_sesi=...)` langsung membaca klip tersebut. Untuk sesi simulasi berbasis waktu, pemuat menyelaraskan kondisi di `label.csv` dengan `audio_index.csv` sebelum memotong audio.
-
-Ubah setiap klip menjadi log-mel 64 pita dengan jendela Hann 25 ms dan hop 10 ms. Hitung mean dan simpangan baku per pita dari data latih saja, lalu gunakan statistik yang sama pada validasi dan uji.
+Ubah setiap klip menjadi log-mel 64 pita dengan jendela Hann 25 ms dan hop 10 ms (`64 × 100` frame). Statistik normalisasi dihitung dari data latih saja (atau CMVN per-sampel bila didokumentasikan model) tanpa mengakses data uji.
 
 ## Pembagian data
 
-Kelompokkan kondisi eksperimen berdasarkan ID partisipan. Dengan seed 2026, pilih 25% grup untuk uji, lalu sepertiga grup yang tersisa untuk validasi. Kode memeriksa bahwa grup latih, validasi, dan uji saling lepas.
-
-Untuk rekaman program harian, gunakan tanggal lokal perekaman sebagai ID grup di `indeks_grup()`. Seluruh potongan dari tanggal yang sama masuk ke satu bagian.
+Split primer per partisipan ditetapkan eksplisit dan saling lepas: **latih `P04–P08`** (150 sampel), **validasi `P03`** (30 sampel), dan **uji `P01–P02`** (60 sampel). Rekaman program harian belum tersedia di repositori lokal sehingga batas pengukuran FAH kontinu dicatat eksplisit di laporan.
 
 ## Metrik utama
 

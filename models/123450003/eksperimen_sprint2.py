@@ -164,14 +164,20 @@ def _eval_ambang(
 
 
 def jalankan_tahap_1(state: dict, bobot, mean, std, sisi: int, perangkat: torch.device) -> None:
-    print("\n=== Ablation 1 (Utama): Koreksi Label (+2 per partisipan) — A0 vs A1 ===", flush=True)
+    print("\n=== Ablation 1 (Utama): Sebelum vs Sesudah Koreksi Protokol (+2 & Peristiwa Ucapan) ===", flush=True)
     ab1 = state.setdefault("ablation_1", {})
-    for label_a, geser in [("A0-tanpa-geser", 0), ("A1-geser-plus-2", 2)]:
+    X_tr0, _, X_va0, _, u_tr0, u_va0 = protokol_data.muat_sebelum_koreksi()
+    X_tr1, _, X_va1, _, _, _ = tl_run.muat()
+    u_tr1, u_va1, _ = tl_run.muat_meta_ucapan()
+    datasets = [
+        ("A0-sebelum-koreksi", X_tr0, u_tr0, X_va0, u_va0),
+        ("A1-sesudah-koreksi", X_tr1, u_tr1, X_va1, u_va1),
+    ]
+    for label_a, X_tr_g, u_tr_g, X_va_g, u_va_g in datasets:
         if label_a in ab1:
             r = ab1[label_a]
             print(f"  [ckpt] {label_a:18s} | recall={r['val_recall']:.4f} | picu_pengecoh={r['val_salah_picu_pengecoh']:.4f}", flush=True)
             continue
-        X_tr_g, u_tr_g, X_va_g, u_va_g = muat_dataset_dengan_geser(geser)
         y_tr_g = tl_run.petakan_label_kelas(u_tr_g, "biner")
         y_va_g = tl_run.petakan_label_kelas(u_va_g, "biner")
         X_tr_gt = tl_run.siapkan_x_3kanal(X_tr_g, mean, std, sisi)
@@ -377,7 +383,7 @@ def jalankan_tahap_3(state: dict, bobot, mean, std, sisi: int, perangkat: torch.
     ringkasan_akhir = {
         "seed": SEED_ABLATION,
         "target_salah_picu_pengecoh": TARGET_PENGECOH,
-        "ablation_1_label_shift": [state["ablation_1"]["A0-tanpa-geser"], state["ablation_1"]["A1-geser-plus-2"]],
+        "ablation_1_label_shift": [state["ablation_1"]["A0-sebelum-koreksi"], state["ablation_1"]["A1-sesudah-koreksi"]],
         "ablation_2_kelas": [state["ablation_2"]["K0-biner"], state["ablation_2"]["K1-tiga-kelas"]],
         "ablation_3_sweep_ambang": state["kurva_k"],
         "ablation_3_t1_terpilih": state["t1_k"],

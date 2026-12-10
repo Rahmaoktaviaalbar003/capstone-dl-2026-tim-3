@@ -74,8 +74,8 @@ def baca_argumen() -> argparse.Namespace:
     p.add_argument("--eksperimen", action="store_true", help="jalankan suite perbandingan M06 & ablation")
     p.add_argument("--mode-kelas", choices=["biner", "tiga_kelas"], default="biner",
                    help="biner (0=non-target, 1=HALO MEJA) atau tiga_kelas (0=diam, 1=HALO MEJA, 2=pengecoh)")
-    p.add_argument("--threshold", type=float, default=0.3,
-                   help="ambang probabilitas kelas HALO MEJA (default 0.30 dari sweep T1 Sprint 2; <0 = argmax)")
+    p.add_argument("--threshold", type=float, default=0.55,
+                   help="ambang probabilitas kelas HALO MEJA (default 0.55 dari sweep validasi P03 Sprint 2; <0 = argmax)")
     p.add_argument("--ukur-onnx", action="store_true", help="ekspor ONNX dan ukur ukuran (KB) + latensi CPU (ms)")
     p.add_argument("--detik-per-sampel", type=float, default=1.0,
                    help="durasi tiap sampel (detik), dipakai untuk perkiraan alarm palsu/jam")
@@ -83,23 +83,8 @@ def baca_argumen() -> argparse.Namespace:
 
 
 def muat_meta_ucapan() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Muat label teks ucapan dari SESI_TAR selaras dengan split peserta src.protokol.data.muat()."""
-    import io
-    import tarfile
-
-    with tarfile.open(protokol_data.SESI_TAR, "r:gz") as ts:
-        f_lbl = ts.extractfile("sesi-20261116-150602/label.csv")
-        rows = list(csv.DictReader(io.TextIOWrapper(f_lbl, encoding="utf-8")))
-
-    ucapan = np.asarray([r["ucapan"].strip() for r in rows])
-    partisipan = np.asarray([r["partisipan"].strip() for r in rows])
-
-    unik_peserta = np.sort(np.unique(partisipan))
-    urutan = np.random.default_rng(split.SEED_SPLIT).permutation(unik_peserta)
-    m_tr = np.isin(partisipan, urutan[:5].tolist())
-    m_va = np.isin(partisipan, urutan[5:6].tolist())
-    m_te = np.isin(partisipan, urutan[6:8].tolist())
-    return ucapan[m_tr], ucapan[m_va], ucapan[m_te]
+    """Muat label teks ucapan dari protokol resmi selaras dengan src.protokol.data.muat()."""
+    return protokol_data.muat_meta()
 
 
 def petakan_label_kelas(ucapan_arr: np.ndarray, mode_kelas: str) -> np.ndarray:

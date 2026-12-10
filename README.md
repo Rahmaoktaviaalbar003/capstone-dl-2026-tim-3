@@ -88,3 +88,9 @@ optimizer dengan alasan tertulis, ≥ 1 regularisasi, tuning hyperparameter deng
 pencarian, ≥ 2 ablation, 3 seed pada konfigurasi akhir.
 
 Lisensi: MIT. Repo ini masuk Galeri Capstone sebagai portofolio setelah semester berakhir.
+
+## Konfigurasi B-min Terpilih (Sprint 2 — Validasi `P03`)
+
+- **Jalur B-min:** **CNN 2D (`models/123450042/run.py`)** dengan ambang validasi **`--threshold 0.55`** (`val_recall = 0.6250 ± 0.1768`, `salah_picu_pengecoh = 0.1250 ± 0.1350`, ONNX `12,876.43 KB`, latensi CPU `3.05 ms`).
+- **Cadangan:** **Transfer Learning ResNet18 (`models/123450003/run.py`, `--threshold 0.55`)** untuk *recall* tertinggi (`0.7500 ± 0.1021`, `salah_picu_pengecoh = 0.2083 ± 0.0295`).
+- **Catatan:** Data uji (`P01–P02` / `--final`) belum dievaluasi pada Sprint 2.
