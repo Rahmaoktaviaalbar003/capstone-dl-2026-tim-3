@@ -1,0 +1,91 @@
+{
+  "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+  "konfigurasi": {
+    "geser": 2,
+    "kelas": "biner",
+    "threshold": 0.5
+  },
+  "runs": [
+    {
+      "info": {
+        "n_params": 82466.0,
+        "n_val": 30,
+        "val_recall": 0.42857142857142855,
+        "val_fah": 1095.6521739130435,
+        "val_salah_picu_pengecoh": 0.4,
+        "val_fp_pengecoh": 6,
+        "val_n_pengecoh": 15,
+        "val_acc": 0.6333333333333333,
+        "val_macro_f1": 0.5485636114911081,
+        "durasi_detik": 24.48
+      },
+      "metrik": {
+        "val_acc": 0.633333,
+        "val_macro_f1": 0.548564,
+        "val_recall": 0.428571,
+        "val_salah_picu_pengecoh": 0.4
+      },
+      "seed": 1,
+      "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+      "perangkat": "cpu laptop",
+      "model": "ae",
+      "n_val": 30,
+      "n_test": 0,
+      "durasi_detik": 24.48
+    },
+    {
+      "info": {
+        "n_params": 82466.0,
+        "n_val": 30,
+        "val_recall": 0.42857142857142855,
+        "val_fah": 939.1304347826086,
+        "val_salah_picu_pengecoh": 0.3333333333333333,
+        "val_fp_pengecoh": 5,
+        "val_n_pengecoh": 15,
+        "val_acc": 0.6666666666666666,
+        "val_macro_f1": 0.5738636363636364,
+        "durasi_detik": 25.7
+      },
+      "metrik": {
+        "val_acc": 0.666667,
+        "val_macro_f1": 0.573864,
+        "val_recall": 0.428571,
+        "val_salah_picu_pengecoh": 0.333333
+      },
+      "seed": 2,
+      "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+      "perangkat": "cpu laptop",
+      "model": "ae",
+      "n_val": 30,
+      "n_test": 0,
+      "durasi_detik": 25.7
+    },
+    {
+      "info": {
+        "n_params": 82466.0,
+        "n_val": 30,
+        "val_recall": 0.42857142857142855,
+        "val_fah": 782.6086956521739,
+        "val_salah_picu_pengecoh": 0.26666666666666666,
+        "val_fp_pengecoh": 4,
+        "val_n_pengecoh": 15,
+        "val_acc": 0.7,
+        "val_macro_f1": 0.6000000000000001,
+        "durasi_detik": 27.19
+      },
+      "metrik": {
+        "val_acc": 0.7,
+        "val_macro_f1": 0.6,
+        "val_recall": 0.428571,
+        "val_salah_picu_pengecoh": 0.266667
+      },
+      "seed": 3,
+      "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+      "perangkat": "cpu laptop",
+      "model": "ae",
+      "n_val": 30,
+      "n_test": 0,
+      "durasi_detik": 27.19
+    }
+  ]
+}

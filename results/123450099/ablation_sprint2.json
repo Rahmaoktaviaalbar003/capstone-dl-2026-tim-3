@@ -1,0 +1,61 @@
+{
+  "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
+  "ablation": [
+    {
+      "varian": "A0: label/audio tanpa koreksi",
+      "seed": 1,
+      "flags": [
+        "--geser",
+        "0"
+      ],
+      "n_params": 82466.0,
+      "n_val": 32,
+      "val_recall": 0.125,
+      "val_fah": 750.0,
+      "val_salah_picu_pengecoh": 0.3125,
+      "val_fp_pengecoh": 5,
+      "val_n_pengecoh": 16,
+      "val_acc": 0.625,
+      "val_macro_f1": 0.4514285714285714,
+      "durasi_detik": 28.5
+    },
+    {
+      "varian": "A1 / K0: label dikoreksi +2, biner",
+      "seed": 1,
+      "flags": [
+        "--geser",
+        "2"
+      ],
+      "n_params": 82466.0,
+      "n_val": 30,
+      "val_recall": 0.42857142857142855,
+      "val_fah": 1095.6521739130435,
+      "val_salah_picu_pengecoh": 0.4,
+      "val_fp_pengecoh": 6,
+      "val_n_pengecoh": 15,
+      "val_acc": 0.6333333333333333,
+      "val_macro_f1": 0.5485636114911081,
+      "durasi_detik": 23.92
+    },
+    {
+      "varian": "K1: +2, loss negatif pengecoh berbobot 2x",
+      "seed": 1,
+      "flags": [
+        "--geser",
+        "2",
+        "--bobot-pengecoh",
+        "2"
+      ],
+      "n_params": 82466.0,
+      "n_val": 30,
+      "val_recall": 0.0,
+      "val_fah": 0.0,
+      "val_salah_picu_pengecoh": 0.0,
+      "val_fp_pengecoh": 0,
+      "val_n_pengecoh": 15,
+      "val_acc": 0.7666666666666667,
+      "val_macro_f1": 0.4339622641509434,
+      "durasi_detik": 24.58
+    }
+  ]
+}

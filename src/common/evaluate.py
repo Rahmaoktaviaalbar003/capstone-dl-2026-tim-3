@@ -5,7 +5,7 @@
     # sprint terakhir, SEKALI, oleh Penjaga Data:
     python -m src.common.evaluate ... --pred-test results/12345678/pred_test.npy
 
-Label benar diambil dari ``src.protokol.data.muat()`` (protokol tim yang dibekukan) dan jenis
+Label benar diambil dari ``src.protokol.data.muat()`` dan jenis
 tugas dari ``src.protokol.data.TUGAS`` (``klasifikasi`` | ``regresi``). Menulis
 ``results/<nim>/metrics.json`` berskema baku Workbench: ``metrik`` (angka), ``seed`` (bulat),
 ``data_hash`` (heksadesimal), ``durasi_detik``, ``perangkat``, ditambah ``model`` dan ukuran data.
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import manifest, split
+from . import manifest
 
 AKAR = manifest.AKAR
 
@@ -60,13 +60,17 @@ def _muat_pred(path: str, n: int) -> np.ndarray:
 
 
 def nilai(pred_val: str, pred_test: str | None = None) -> tuple[dict[str, float], dict[str, int]]:
-    from src.protokol import data  # protokol tim (dibekukan Sprint 0)
+    from src.protokol import data
 
     tugas = getattr(data, "TUGAS", "klasifikasi")
     hitung = metrik_regresi if tugas == "regresi" else metrik_klasifikasi
-    _, _, _, y_val, _, y_test = data.muat()
+    _, _, _, y_val, _, y_test = data.muat(sertakan_uji=bool(pred_test))
     p_val = _muat_pred(pred_val, len(y_val))
     metrik = {f"val_{k}": v for k, v in hitung(np.asarray(y_val), p_val).items()}
+    if tugas == "klasifikasi":
+        _, ucapan_val, _ = data.muat_meta_ucapan()
+        kelas_val = p_val.argmax(axis=1) if p_val.ndim == 2 else p_val
+        metrik.update(data.metrik_ucapan(ucapan_val, kelas_val))
     ukuran = {"n_val": int(len(y_val)), "n_test": 0}
     if pred_test:
         if y_test is None:
@@ -90,15 +94,18 @@ def main() -> None:
     a = ap.parse_args()
 
     metrik, ukuran = nilai(a.pred_val, a.pred_test)
+    from src.protokol import data
+
     hasil = {"metrik": {k: round(float(v), 6) for k, v in metrik.items()}, "seed": int(a.seed),
-             "data_hash": manifest.data_hash(f"split:{split.SEED_SPLIT}".encode()),
+             "data_hash": data.sidik_data(), "geser": data.mode_geser(),
              "perangkat": a.perangkat, "model": a.model, **ukuran}
     if a.durasi is not None:
         hasil["durasi_detik"] = float(a.durasi)
     out = Path(a.out) if a.out else AKAR / "results" / a.nim / "metrics.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(hasil, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps(hasil["metrik"]), "→", out.relative_to(AKAR) if out.is_relative_to(AKAR) else out)
+    # ASCII-only status output keeps the CLI usable under Windows CP1252 consoles.
+    print(json.dumps(hasil["metrik"]), "->", out.relative_to(AKAR) if out.is_relative_to(AKAR) else out)
 
 
 if __name__ == "__main__":

@@ -13,13 +13,9 @@ Jalankan dari akar repo:
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
 import shutil
 import sys
-import tarfile
-import wave
 from pathlib import Path
 
 import numpy as np
@@ -30,13 +26,12 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import run as tl_run  # noqa: E402
-from src.common import split  # noqa: E402
 from src.protokol import data as protokol_data  # noqa: E402
 
 SEED_ABLATION = 1
 TARGET_PENGECOH = 0.40
 THRESHOLDS_SWEEP = [0.10, 0.20, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.80, 0.90]
-CKPT_DIR = tl_run.HASIL / "_tmp_sprint2_ckpt"
+CKPT_DIR = tl_run.HASIL / f"_tmp_sprint2_protokol_geser{protokol_data.mode_geser()}"
 
 
 def _load_ckpt() -> dict:
@@ -52,55 +47,8 @@ def _save_ckpt(state: dict) -> None:
 
 
 def muat_dataset_dengan_geser(geser: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Bangun fitur log-mel langsung dari arsip asli dengan pergeseran kondisi `geser` per partisipan.
-
-    geser=0 : label[i] -> audio[i] (32 kondisi/partisipan)
-    geser=2 : label[i] -> audio[i+2] dalam blok partisipan yang sama (30 kondisi/partisipan)
-    """
-    with tarfile.open(protokol_data.SESI_TAR, "r:gz") as ts:
-        f_lbl = ts.extractfile("sesi-20261116-150602/label.csv")
-        labels = list(csv.DictReader(io.TextIOWrapper(f_lbl, encoding="utf-8")))
-
-    with tarfile.open(protokol_data.WEB_TAR, "r:") as tw:
-        m_idx = [m for m in tw.getmembers() if m.name == "audio_index.csv"][-1]
-        aidx = list(csv.DictReader(io.TextIOWrapper(tw.extractfile(m_idx), encoding="utf-8")))
-        chunks: list[tuple[float, int, np.ndarray]] = []
-        for row in aidx:
-            with wave.open(tw.extractfile("audio/" + row["berkas"]), "rb") as wf:
-                sr = wf.getframerate()
-                pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-            chunks.append((float(row["t_mulai_host"]), sr, pcm))
-
-    blok_per_p: dict[str, list[dict[str, str]]] = {}
-    for row in labels:
-        blok_per_p.setdefault(row["partisipan"].strip(), []).append(row)
-
-    mel_fb = protokol_data._buat_filterbank_mel()
-    X_list, u_list, p_list = [], [], []
-    for p_id, rows_p in blok_per_p.items():
-        batas = len(rows_p) - geser if geser > 0 else len(rows_p)
-        for i in range(batas):
-            row_lbl = rows_p[i]
-            row_aud = rows_p[i + geser]
-            seg, sr_asal = protokol_data._ambil_potongan(
-                chunks, float(row_aud["t_mulai_host"]), float(row_aud["t_selesai_host"])
-            )
-            audio_16k = protokol_data._resample(seg, sr_asal, protokol_data.SR_TARGET)
-            ucapan = row_lbl["ucapan"].strip()
-            win_1s = protokol_data._ekstrak_window_1s(audio_16k, is_diam=(ucapan == "(diam)"))
-            X_list.append(protokol_data._log_mel_64(win_1s, mel_fb))
-            u_list.append(ucapan)
-            p_list.append(p_id)
-
-    X = np.stack(X_list).astype(np.float32)
-    ucapan_arr = np.asarray(u_list)
-    partisipan = np.asarray(p_list)
-
-    unik_peserta = np.sort(np.unique(partisipan))
-    urutan = np.random.default_rng(split.SEED_SPLIT).permutation(unik_peserta)
-    m_tr = np.isin(partisipan, urutan[:5].tolist())
-    m_va = np.isin(partisipan, urutan[5:6].tolist())
-    return X[m_tr], ucapan_arr[m_tr], X[m_va], ucapan_arr[m_va]
+    (X_tr, uc_tr), (X_va, uc_va), _ = protokol_data.muat_primer(geser=geser)
+    return X_tr, uc_tr, X_va, uc_va
 
 
 def sweep_ambang(

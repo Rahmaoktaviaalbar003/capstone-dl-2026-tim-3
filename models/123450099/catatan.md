@@ -1,67 +1,40 @@
 # Catatan model 123450099 — Khansa Anyaveda Liyantri
 
-- **Tim:** Tim 3
-- **Jalur / Tugas:** `ae` (2D Convolutional Denoising Autoencoder) / Deteksi Kata Bangun `'Halo Meja'` (klasifikasi biner `1` = HALO MEJA, `0` = bukan HALO MEJA)
-- **Dataset / Protokol:** `src.protokol.data.muat()` (`N_train=160`, `N_val=32`, `N_test=64`, bentuk `(N, 64, 100)`, `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3`; split berbasis peserta: 5 latih / 1 val / 2 uji dari 8 peserta P01-P08, audio 48 kHz → 16 kHz, Log-mel 64 pita × 100 frame)
-- **Jumlah Parameter:** `82,466` parameter (`ConvAutoencoder2D` + `ClassifierHead`, konfigurasi `latent_dim=16`)
+- **Jalur:** `ae`, 2D convolutional denoising autoencoder untuk deteksi kata bangun *Halo Meja*.
+- **Data:** arsip Sprint 1 yang sama, tanpa perekaman atau penambahan data. `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3`.
+- **Konfigurasi akhir:** `latent_dim=16`, `epoch_ae=30`, `epoch_clf=40`, `batch=32`, `AdamW`, `lr_ae=lr_clf=1e-3`, `weight_decay=1e-4`, `noise_std=0.15`, `dropout=0.3`, `patience=6`, threshold `0.5`; 82.466 parameter.
 
-## Alasan optimizer
+## Model dan pilihan konfigurasi
 
-Menggunakan **AdamW** (`weight_decay=1e-4`, `lr_ae=1e-3`, `lr_clf=1e-3`) karena:
-1. Laju belajar adaptif (*adaptive learning rate*) membantu konvergensi stabil pada lapisan konvolusi 2D yang memproses citra spektrogram Log-mel 64 pita yang memiliki variasi energi tidak seragam antar-pita frekuensi dan antar-frame waktu.
-2. *Decoupled weight decay* pada AdamW memisahkan penalti L2 dari pembaruan momen gradien adaptif, sehingga efektif mencegah bobot encoder/decoder maupun *classifier head* membesar saat jumlah data latih terbatas (`N_train=90`).
+Encoder konvolusi memadatkan spektrogram Log-Mel 64 pita menjadi kode laten `z` berukuran 16. Classifier menerima `[z, err_mse, err_mae]`; dua fitur error dihitung terhadap rekonstruksi AE. Denoising memakai Gaussian noise dan masking waktu/frekuensi saat pra-latih. Statistik normalisasi dan error dihitung dari data latih saja. AdamW dipakai dengan weight decay untuk regularisasi pada data kecil.
 
-## Regularisasi
+Ukuran laten 16 dipilih dari pencarian awal 16/32/64: ukuran 16 memberi jumlah parameter terkecil (82.466) dengan skor awal sebanding dengan ukuran 64. Hasil pencarian awal tersebut mendahului koreksi label Sprint 2; hasil akhir di bawah dilatih ulang dengan pasangan audio/label yang dikoreksi.
 
-1. **Denoising Input (Additive Gaussian Noise `std=0.15` + SpecAugment Time/Frequency Masking):** Saat tahap pra-latih (*pretraining*), masukan encoder dikorupsi dengan *noise* Gaussian serta penutupan pita frekuensi (maks. 8 pita) dan frame waktu (maks. 12 frame), sementara target rekonstruksi tetap citra spektrogram bersih. Tujuannya memaksa *bottleneck* laten mempelajari struktur utama suara alih-alih menghafal *noise* latar (seperti kipas).
-2. **BatchNorm2d (AE) & LayerNorm (Classifier):** Menstabilkan distribusi aktivasi antar-lapisan konvolusi dan fitur gabungan `[z, err_mse, err_mae]`.
-3. **Dropout (`p=0.3`):** Diterapkan sebelum proyeksi laten encoder dan di dalam `ClassifierHead` untuk mencegah ko-adaptasi fitur.
-4. **Weight Decay (`1e-4`) via AdamW:** Membatasi norma bobot model.
-5. **Early Stopping (`patience=6`):** Menghentikan pelatihan dan memulihkan bobot terbaik berdasarkan `val_rec_mse` (tahap AE) dan `val_bce` (tahap classifier).
-6. **Penanganan Imbalance & Pencegahan Kebocoran Data:** Normalisasi `X` dan statistik error rekonstruksi `[err_mse, err_mae]` dihitung hanya dari `X_train`; `BCEWithLogitsLoss` diberi `pos_weight = n_neg / n_pos`.
+## Ablation Sprint 2
 
-## Pencarian hyperparameter (tabel)
+Semua ablation memakai seed 1 dan threshold 0,5. A0 memasangkan kondisi dan audio sesuai urutan mentah (32 contoh validasi). A1 menggeser audio `+2` dalam blok tiap peserta agar cocok dengan label Sprint 1; dua kondisi terakhir per peserta tidak dipasangkan, sehingga validasi berisi 30 contoh. K0 adalah klasifikasi biner. K1 mempertahankan target biner, tetapi memberi bobot loss 2× pada sampel negatif berfrasa `halo teman` atau `meja makan`.
 
-Seluruh pencarian dijalankan pada `--seed 1` pada **data primer** dengan skema *two-stage* (`epoch_ae=30`, `epoch_clf=40`, `patience=6`, `dropout=0.3`, `weight_decay=1e-4`):
+| Varian | `n_val` | Recall target | Salah picu pengecoh | Akurasi | Macro-F1 |
+|---|---:|---:|---:|---:|---:|
+| A0 — tanpa koreksi label (`--geser 0`) | 32 | 0,125 (1/8) | 0,313 (5/16) | 0,625 | 0,4514 |
+| A1 / K0 — koreksi `+2`, biner (`--geser 2`) | 30 | 0,429 (3/7) | 0,400 (6/15) | 0,633 | 0,5486 |
+| K1 — koreksi `+2`, loss pengecoh 2× | 30 | 0,000 (0/7) | 0,000 (0/15) | 0,767 | 0,4340 |
 
-| Eksperimen | `latent_dim` | `lr_ae` | `lr_clf` | `batch` | `noise_std` | Parameter | `val_acc` | `val_macro_f1` | `val_recall` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **HP-1 (Terpilih)** | **16** | **1e-3** | **1e-3** | **32** | **0.15** | **82,466** | **0.6250** | **0.4514** | **0.1250** |
-| HP-2 | 32 | 1e-3 | 1e-3 | 32 | 0.15 | 115,762 | 0.5938 | 0.4219 | 0.1250 |
-| HP-3 | 64 | 1e-3 | 1e-3 | 32 | 0.15 | 182,354 | 0.6250 | 0.4514 | 0.1250 |
-| HP-4 | 32 | 3e-4 | 3e-4 | 16 | 0.15 | 115,762 | 0.5625 | 0.4000 | 0.1250 |
-| HP-5 | 32 | 1e-3 | 3e-3 | 16 | 0.10 | 115,762 | 0.5938 | 0.4286 | 0.2500 |
+Koreksi `+2` menaikkan recall dan macro-F1 pada seed ini, dengan salah picu pengecoh sedikit lebih tinggi. Bobot pengecoh K1 menghilangkan salah picu pada validasi, tetapi juga menghilangkan seluruh deteksi target; karena itu K0 dipilih untuk konfigurasi akhir. Angka per run tersimpan di [ablation_sprint2.json](../../results/123450099/ablation_sprint2.json).
 
-`HP-1` dipilih sebagai konfigurasi akhir karena mencapai `val_acc` (`0.6250`) dan `val_macro_f1` (`0.4514`) tertinggi bersama `HP-3`, namun dengan *bottleneck* lebih ringkas (`82,466` vs `182,354` parameter, >2x lebih kecil).
+## Tiga seed konfigurasi akhir
 
-## Ablation (>= 2)
+Konfigurasi akhir adalah A1/K0 dengan koreksi `+2`, threshold tetap 0,5, dan tanpa bobot pengecoh ekstra. Metrik dilaporkan pada pasangan validasi yang sudah diselaraskan (`n_val=30`), bukan pada 32 kondisi mentah.
 
-Seluruh uji ablasi dijalankan dari konfigurasi terbaik (`HP-1`, `--seed 1`) dengan mengubah tepat satu komponen:
+| Seed | Akurasi | Macro-F1 | Recall | Salah picu pengecoh | Durasi (s) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0,6333 | 0,5486 | 0,4286 | 6/15 (0,4000) | 24,48 |
+| 2 | 0,6667 | 0,5739 | 0,4286 | 5/15 (0,3333) | 25,70 |
+| 3 | 0,7000 | 0,6000 | 0,4286 | 4/15 (0,2667) | 27,19 |
+| **Rerata ± SD sampel** | **0,6667 ± 0,0333** | **0,5741 ± 0,0257** | **0,4286 ± 0,0000** | **0,3333 ± 0,0667** | **25,79 ± 1,36** |
 
-| Varian Ablasi | Flag | Parameter | `val_acc` | `val_macro_f1` | `val_recall` | Perubahan `val_macro_f1` vs Dasar |
-|---|---|---:|---:|---:|---:|---:|
-| Konfigurasi Dasar (`HP-1`, *Two-Stage Denoising AE*) | *(default)* | 82,466 | 0.6250 | 0.4514 | 0.1250 | — |
-| **Ablasi 1:** Tanpa Denoising & SpecAugment | `--tanpa-denoising` | 82,466 | 0.5938 | 0.4219 | 0.1250 | `-0.0295` |
-| **Ablasi 2:** Tanpa Fitur Error Rekonstruksi (`z` saja) | `--tanpa-error` | 82,402 | 0.5000 | 0.3333 | 0.0000 | `-0.1181` |
-| **Ablasi 3:** *Joint Fine-Tuning* (`L_cls + 0.5 * L_rec`) | `--joint-finetune` | 82,466 | 0.6563 | 0.4815 | 0.2500 | `+0.0301` |
+Perintah reproduksi seluruh eksperimen: `python models/123450099/eksperimen_sprint2.py`. Runner menyimpan ringkasan tiga seed di [sprint2_3seed.json](../../results/123450099/sprint2_3seed.json); `results/123450099/metrics.json` menyimpan seed 3, `n_val=30`, `n_test=0`, dan hash yang sama dengan MANIFEST. Runner tidak membuka split uji.
 
-Temuan ablasi:
-1. Menghapus *denoising* (`--tanpa-denoising`) menurunkan `val_macro_f1` sebesar `0.148810` karena classifier cenderung berat ke satu kelas (`val_recall=0.8571` tetapi *false alarm* naik ke `3600.00/jam`).
-2. Menghapus statistik error rekonstruksi `[err_mse, err_mae]` (`--tanpa-error`) menurunkan baik `val_acc` (`0.60` -> `0.50`) maupun `val_macro_f1` (`0.523810` -> `0.333333`), menunjukkan sinyal batas rekonstruksi membantu pemisahan kelas.
-3. Membuka encoder+decoder untuk *joint fine-tuning* (`--joint-finetune`) meningkatkan `val_acc` ke `0.700000` dan `val_macro_f1` ke `0.600000`.
+## Batas hasil
 
-## Hasil 3 seed konfigurasi akhir
-
-Perintah reproduksi:
-```bash
-python models/123450099/run.py --seed 1
-python models/123450099/run.py --seed 2
-python models/123450099/run.py --seed 3
-```
-
-| Seed | `val_acc` | `val_macro_f1` | `val_recall` | `val_alarm_palsu_per_jam` | Durasi (s) | Perangkat |
-|:---:|---:|---:|---:|---:|---:|---|
-| 1 | 0.625000 | 0.451429 | 0.1250 | 750.00 | 37.8 | cpu laptop |
-| 2 | 0.531250 | 0.468439 | 0.3750 | 1500.00 | 44.6 | cpu laptop |
-| 3 | 0.500000 | 0.466667 | 0.5000 | 1800.00 | 42.1 | cpu laptop |
-| **Rerata ± SD (sampel)** | **0.552 ± 0.053** | **0.462 ± 0.009** | **0.333** | **1350.00** | **41.5** | `data_hash`: `3630886cc3b357c2dd05e21ffcb820f3`, `n_val=32` |
+Validasi berisi satu peserta dan hanya 30 pasangan setelah pergeseran, jadi hasil ini belum mengukur generalisasi lintas peserta secara luas. Rasio salah picu di sini adalah proporsi frasa pengecoh per kondisi; ini bukan alarm palsu per jam pada rekaman harian. Kartu Sprint 2 melarang evaluasi data uji dan tidak ada data baru yang dikumpulkan. Karena penilai umum memakai 32 label mentah, runner AE menulis metrik validasi yang diselaraskan langsung ke skema `metrics.json`; hash dihitung dari MANIFEST dan split tetap.
