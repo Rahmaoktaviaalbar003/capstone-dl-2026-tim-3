@@ -1,17 +1,12 @@
-# Hasil komparasi (dibangkitkan run_all.py)
+# Hasil komparasi (dibangkitkan dari run_all.py --seeds 1 2 3, protokol koreksi Sprint 2)
 
 | NIM | Model | seed | val_acc | val_macro_f1 | test_acc | durasi (s) | perangkat |
 |---|---|---|---|---|---|---|---|
-| baseline | mlp dosen | 1 | 0.5000 | 0.4921 | — | 0 | cpu laptop |
-| 123450003 | tl | 1 | 0.6875 | 0.6364 | — | 105 | cpu |
-| 123450003 | tl | 2 | 0.7500 | 0.7091 | — | 107 | cpu |
-| 123450003 | tl | 3 | 0.6562 | 0.5211 | — | 105 | cpu |
-| 123450042 | cnn | 1 | 0.7500 | 0.4286 | — | 13 | cpu laptop |
-| 123450042 | cnn | 2 | 0.6875 | 0.6364 | — | 13 | cpu laptop |
-| 123450042 | cnn | 3 | 0.7500 | 0.5897 | — | 14 | cpu laptop |
-| 123450099 | ae | 1 | 0.6667 | 0.5739 | — | 21 | cpu laptop |
-| 123450099 | ae | 2 | 0.6667 | 0.5739 | — | 20 | cpu laptop |
-| 123450099 | ae | 3 | 0.7000 | 0.6000 | — | 20 | cpu laptop |
-| 123450124 | rnn | 1 | 0.6875 | 0.4074 | — | 21 | cpu laptop |
-| 123450124 | rnn | 2 | 0.6875 | 0.5833 | — | 21 | cpu laptop |
-| 123450124 | rnn | 3 | 0.5625 | 0.3600 | — | 30 | cpu laptop |\n
+| baseline | starter logreg (`src/common/baseline.py`) | 1 | 0.4000 | 0.4000 | — | 0.1 | cpu laptop |
+| baseline | non-DL (`svm_rbf + mfcc_delta + balanced`) | 3 | 0.6333 | 0.5111 | — | 0.1 | cpu laptop |
+| 123450003 | tl (`thr=0.55`) | 3 | 0.6667 | 0.6250 | nan | 93.9 | cpu |
+| 123450042 | cnn (`thr=0.55`) | 3 | 0.8000 | 0.7205 | nan | 2.0 | cpu laptop |
+| 123450099 | ae (`thr=0.55`) | 3 | 0.7333 | 0.4231 | nan | 35.0 | cpu laptop |
+| 123450124 | rnn (`BiGRU H=64`, `thr=0.30`) | 3 | 0.5667 | 0.5238 | nan | 38.0 | cpu laptop |
+
+*(Protokol koreksi Sprint 2: geser `+2` per partisipan + peristiwa ucapan bandpass 300–3500 Hz, split `latih P04–P08` = 150, `val P03` = 30, `uji P01–P02` = 60 belum dievaluasi, `data_hash = 3630886cc3b357c2dd05e21ffcb820f3`.)*

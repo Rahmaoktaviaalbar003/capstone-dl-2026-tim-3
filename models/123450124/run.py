@@ -232,6 +232,9 @@ def latih_satu_run(
     num_layers: int = 1,
     pakai_aug: bool = True,
     pakai_class_weight: bool = True,
+    threshold: float = 0.30,
+    sebelum_koreksi: bool = False,
+    ukur_onnx: bool = False,
     verbose: bool = True,
 ) -> tuple[np.ndarray, np.ndarray | None, dict]:
     """Latih satu konfigurasi model pada satu seed dan kembalikan prediksi + ringkasan metrik."""
@@ -242,7 +245,12 @@ def latih_satu_run(
     torch.set_num_threads(2)
     seed_everything(seed)
     device = torch.device("cpu")
-    Xtr_raw, ytr, Xva_raw, yva, Xte_raw, _ = data.muat(sertakan_uji=final)
+    if sebelum_koreksi:
+        Xtr_raw, ytr, Xva_raw, yva, _, ucapan_va = data.muat_sebelum_koreksi()
+        Xte_raw = None
+    else:
+        Xtr_raw, ytr, Xva_raw, yva, Xte_raw, _ = data.muat()
+        _, ucapan_va, _ = data.muat_meta()
     Xtr, Xva, Xte = _siapkan_fitur(Xtr_raw, Xva_raw, Xte_raw if final else None)
 
     ytr_arr = np.asarray(ytr, dtype=np.int64)
@@ -321,21 +329,23 @@ def latih_satu_run(
     with torch.no_grad():
         logits_va = model(Xva_t)
         val_loss_final = kriteria_val(logits_va, yva_t).item() / len(yva_arr)
-        pred_val = logits_va.argmax(dim=1).cpu().numpy().astype(np.int64)
-        pred_test = (
-            model(torch.from_numpy(Xte).to(device)).argmax(dim=1).cpu().numpy().astype(np.int64)
-            if final and Xte is not None
-            else None
-        )
+        prob_val = torch.softmax(logits_va, dim=1)[:, 1].cpu().numpy()
+        pred_val = (prob_val >= float(threshold)).astype(np.int64)
+        if final and Xte is not None:
+            prob_test = torch.softmax(model(torch.from_numpy(Xte).to(device)), dim=1)[:, 1].cpu().numpy()
+            pred_test = (prob_test >= float(threshold)).astype(np.int64)
+        else:
+            pred_test = None
 
-    val_acc = float((pred_val == yva_arr).mean())
-    val_f1 = _hitung_macro_f1(yva_arr, pred_val)
-    tp = int(((pred_val == 1) & (yva_arr == 1)).sum())
-    fn = int(((pred_val == 0) & (yva_arr == 1)).sum())
-    fp = int(((pred_val == 1) & (yva_arr == 0)).sum())
-    tn = int(((pred_val == 0) & (yva_arr == 0)).sum())
-    recall = tp / max(tp + fn, 1)
-    fpr = fp / max(fp + tn, 1)
+    m_s2 = data.hitung_metrik_sprint2(yva_arr, pred_val, ucapan=ucapan_va, detik_per_sampel=1.0)
+    val_acc = m_s2["acc"]
+    val_f1 = m_s2["macro_f1"]
+    tp = int(m_s2["tp"])
+    fn = int(m_s2["fn"])
+    fp = int(m_s2["fp"])
+    tn = int(len(yva_arr) - tp - fn - fp)
+    recall = m_s2["recall"]
+    fpr = m_s2["fpr"]
 
     enc_p = sum(p.numel() for p in model.encoder.parameters())
     head_p = sum(p.numel() for p in model.input_norm.parameters()) + sum(
@@ -367,6 +377,14 @@ def latih_satu_run(
         "val_macro_f1": round(val_f1, 6),
         "val_recall": round(float(recall), 6),
         "val_fpr": round(float(fpr), 6),
+        "val_salah_picu_pengecoh": round(float(m_s2["salah_picu_pengecoh"]), 6),
+        "val_fp_pengecoh": int(m_s2["fp_pengecoh"]),
+        "val_n_pengecoh": int(m_s2["n_pengecoh"]),
+        "val_salah_picu_latar": round(float(m_s2["salah_picu_latar"]), 6),
+        "threshold": float(threshold),
+        "prob_val": prob_val,
+        "yva_arr": yva_arr,
+        "ucapan_va": ucapan_va,
         "tp": tp,
         "fp": fp,
         "fn": fn,
@@ -375,12 +393,19 @@ def latih_satu_run(
         "grad_norm_max": round(float(np.max(grad_norms)), 4),
         "durasi_detik": round(float(durasi), 2),
     }
+    if ukur_onnx:
+        tmp_onnx = AKAR / "results" / NIM / "_tmp_rnn.onnx"
+        ringkas["onnx"] = data.ukur_onnx_cpu(model, (1, Xtr.shape[1], Xtr.shape[2]), tmp_onnx)
+        if tmp_onnx.exists():
+            tmp_onnx.unlink()
+        print(f"[ONNX RNN] {ringkas['onnx']}", flush=True)
     if verbose:
         print(
             f"[{sel.upper()} H={hidden} dir={'bi' if bidirectional else 'uni'} "
-            f"pool={pooling} seed={seed}] best_ep={best_epoch}/{epochs} "
+            f"pool={pooling} seed={seed} thr={threshold:.2f}] best_ep={best_epoch}/{epochs} "
             f"val_loss={val_loss_final:.4f} acc={val_acc:.4f} f1={val_f1:.4f} "
-            f"rec={recall:.2f} fp={fp} params={tot_p:,} ({durasi:.1f}s)"
+            f"rec={recall:.4f} picu_pengecoh={m_s2['salah_picu_pengecoh']:.4f} "
+            f"({m_s2['fp_pengecoh']}/{m_s2['n_pengecoh']}) params={tot_p:,} ({durasi:.1f}s)"
         )
     return pred_val, pred_test, ringkas
 
@@ -409,6 +434,9 @@ def main() -> None:
     ap.add_argument("--unidirectional", action="store_true")
     ap.add_argument("--tanpa-aug", action="store_true")
     ap.add_argument("--tanpa-class-weight", action="store_true")
+    ap.add_argument("--threshold", type=float, default=0.30)
+    ap.add_argument("--sebelum-koreksi", action="store_true")
+    ap.add_argument("--ukur-onnx", action="store_true")
     a = ap.parse_args()
 
     t0 = time.time()
@@ -427,8 +455,13 @@ def main() -> None:
         bidirectional=not a.unidirectional,
         pakai_aug=not a.tanpa_aug,
         pakai_class_weight=not a.tanpa_class_weight,
+        threshold=a.threshold,
+        sebelum_koreksi=a.sebelum_koreksi,
+        ukur_onnx=a.ukur_onnx,
     )
     durasi = time.time() - t0
+    if a.sebelum_koreksi:
+        return
 
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)

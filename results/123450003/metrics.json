@@ -1,13 +1,13 @@
 {
   "metrik": {
-    "val_acc": 0.65625,
-    "val_macro_f1": 0.521088
+    "val_acc": 0.666667,
+    "val_macro_f1": 0.625
   },
   "seed": 3,
   "data_hash": "3630886cc3b357c2dd05e21ffcb820f3",
   "perangkat": "cpu",
   "model": "tl",
-  "n_val": 32,
+  "n_val": 30,
   "n_test": 0,
-  "durasi_detik": 105.2
+  "durasi_detik": 93.9
 }

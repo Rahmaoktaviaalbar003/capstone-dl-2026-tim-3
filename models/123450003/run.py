@@ -32,6 +32,7 @@ from torch.utils.data import DataLoader, TensorDataset
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from src.common import split  # noqa: E402
 from src.protokol import data as protokol_data  # noqa: E402
 from src.protokol.data import muat  # noqa: E402
 
@@ -42,7 +43,7 @@ HASIL = ROOT / "results" / NIM
 KELAS_LATAR = 0
 KELAS_TARGET = 1
 KELAS_PENGECOH = 2
-FRASA_PENGECOH = set(protokol_data.FRASA_PENGECOH)
+FRASA_PENGECOH = {"halo teman", "meja makan"}
 
 DEFAULT_MEAN = (0.485, 0.456, 0.406)
 DEFAULT_STD = (0.229, 0.224, 0.225)
@@ -73,15 +74,17 @@ def baca_argumen() -> argparse.Namespace:
     p.add_argument("--eksperimen", action="store_true", help="jalankan suite perbandingan M06 & ablation")
     p.add_argument("--mode-kelas", choices=["biner", "tiga_kelas"], default="biner",
                    help="biner (0=non-target, 1=HALO MEJA) atau tiga_kelas (0=diam, 1=HALO MEJA, 2=pengecoh)")
-    p.add_argument("--threshold", type=float, default=0.3,
-                   help="ambang probabilitas kelas HALO MEJA (default 0.30 dari sweep T1 Sprint 2; <0 = argmax)")
+    p.add_argument("--threshold", type=float, default=0.55,
+                   help="ambang probabilitas kelas HALO MEJA (default 0.55 dari sweep validasi P03 Sprint 2; <0 = argmax)")
     p.add_argument("--ukur-onnx", action="store_true", help="ekspor ONNX dan ukur ukuran (KB) + latensi CPU (ms)")
     p.add_argument("--detik-per-sampel", type=float, default=1.0,
                    help="durasi tiap sampel (detik), dipakai untuk perkiraan alarm palsu/jam")
     return p.parse_args()
 
 
-muat_meta_ucapan = protokol_data.muat_meta_ucapan
+def muat_meta_ucapan() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Muat label teks ucapan dari protokol resmi selaras dengan src.protokol.data.muat()."""
+    return protokol_data.muat_meta()
 
 
 def petakan_label_kelas(ucapan_arr: np.ndarray, mode_kelas: str) -> np.ndarray:
@@ -750,7 +753,7 @@ def main() -> None:
     mulai = time.time()
 
     # 1. Data asli dari protokol tim (tanpa bocor ke uji saat normal)
-    X_tr, y_tr_bin, X_va, y_va_bin, X_te, _ = muat(sertakan_uji=args.final)
+    X_tr, y_tr_bin, X_va, y_va_bin, X_te, _ = muat()
     y_tr_bin = np.asarray(y_tr_bin, dtype=np.int64).ravel()
     y_va_bin = np.asarray(y_va_bin, dtype=np.int64).ravel()
     ucapan_tr, ucapan_va, _ = muat_meta_ucapan()

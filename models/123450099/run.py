@@ -7,14 +7,14 @@ Arsitektur:
 
 Pemakaian:
     python models/123450099/run.py --seed 1
+    python models/123450099/run.py --seed 1 --final
 """
 from __future__ import annotations
 
 import argparse
 import copy
-import importlib
-import json
 import random
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -27,8 +27,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-
-from src.protokol import data  # noqa: E402
+from src.protokol import data  # noqa: E402  (protokol tim yang dibekukan)
 
 NIM = Path(__file__).resolve().parent.name
 JALUR = "ae"
@@ -60,18 +59,6 @@ def siapkan_x(X: np.ndarray) -> np.ndarray:
 def siapkan_y(y: np.ndarray) -> np.ndarray:
     """Konversi label target menjadi vektor 1D int64."""
     return np.asarray(y, dtype=np.int64).ravel()
-
-
-def ringkas_klasifikasi(y_true: np.ndarray, y_pred: np.ndarray) -> tuple[float, float]:
-    """Hitung akurasi dan macro-F1 untuk target biner, termasuk kelas tanpa prediksi."""
-    acc = float(np.mean(y_true == y_pred))
-    f1 = []
-    for kelas in (0, 1):
-        tp = int(((y_true == kelas) & (y_pred == kelas)).sum())
-        fp = int(((y_true != kelas) & (y_pred == kelas)).sum())
-        fn = int(((y_true == kelas) & (y_pred != kelas)).sum())
-        f1.append(2 * tp / max(2 * tp + fp + fn, 1))
-    return acc, float(np.mean(f1))
 
 
 def normalisasi_train_only(
@@ -296,37 +283,30 @@ def latih_classifier(
     pos_weight: float,
     patience: int,
     device: torch.device,
-    bobot_sampel: torch.Tensor | None = None,
 ) -> float:
     """Tahap 2: Latih classifier head pada representasi AE dengan early stopping."""
-    loader = DataLoader(
-        TensorDataset(feat_tr, y_tr, torch.arange(len(y_tr))), batch_size=batch, shuffle=True
-    )
+    loader = DataLoader(TensorDataset(feat_tr, y_tr), batch_size=batch, shuffle=True)
     opt = torch.optim.AdamW(clf.parameters(), lr=lr, weight_decay=weight_decay)
-    kriteria = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight], device=device), reduction="none")
+    kriteria = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight], device=device))
 
     best_loss = float("inf")
     best_state = copy.deepcopy(clf.state_dict())
     no_improve = 0
     f_va_d = feat_va.to(device)
     y_va_d = y_va.float().to(device)
-    w_tr = bobot_sampel.to(device) if bobot_sampel is not None else None
 
     for ep in range(1, epochs + 1):
         clf.train()
-        for fb, yb, idx in loader:
+        for fb, yb in loader:
             fb, yb = fb.to(device), yb.float().to(device)
             opt.zero_grad()
-            loss_vec = kriteria(clf(fb).squeeze(1), yb)
-            if w_tr is not None:
-                loss_vec = loss_vec * w_tr[idx.to(device)]
-            loss = loss_vec.mean()
+            loss = kriteria(clf(fb).squeeze(1), yb)
             loss.backward()
             opt.step()
 
         clf.eval()
         with torch.no_grad():
-            val_loss = float(kriteria(clf(f_va_d).squeeze(1), y_va_d).mean().item())
+            val_loss = float(kriteria(clf(f_va_d).squeeze(1), y_va_d).item())
 
         if val_loss < best_loss - 1e-5:
             best_loss = val_loss
@@ -429,20 +409,24 @@ def joint_finetune_model(
     clf.load_state_dict(best_clf)
 
 
-def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray | None, dict[str, float]]:
+def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray | None, dict]:
     """Latih 2D Conv-AE + Classifier Head dan kembalikan (pred_val, pred_test, info)."""
-    t0 = time.perf_counter()
     atur_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    (Xtr, uc_tr), (Xva, uc_va), _ = data.muat_primer(geser=args.geser)
+    if getattr(args, "sebelum_koreksi", False):
+        Xtr, ytr, Xva, yva, _, ucapan_va = data.muat_sebelum_koreksi()
+        Xte = None
+    else:
+        Xtr, ytr, Xva, yva, Xte, _ = data.muat()
+        _, ucapan_va, _ = data.muat_meta()
     X_tr = siapkan_x(Xtr)
     X_va = siapkan_x(Xva)
-    X_te = None
+    X_te = siapkan_x(Xte) if (args.final and Xte is not None) else None
 
     X_tr, X_va, X_te = normalisasi_train_only(X_tr, X_va, X_te)
-    y_tr = np.asarray([int(u == "HALO MEJA") for u in uc_tr], dtype=np.int64)
-    y_va = np.asarray([int(u == "HALO MEJA") for u in uc_va], dtype=np.int64)
+    y_tr = siapkan_y(ytr)
+    y_va = siapkan_y(yva)
 
     n_pos = max(int((y_tr == 1).sum()), 1)
     n_neg = max(int((y_tr == 0).sum()), 1)
@@ -475,14 +459,6 @@ def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray
     clf = ClassifierHead(in_dim=feat_tr.shape[1], n_out=1, dropout=args.dropout).to(device)
     n_params_clf = sum(p.numel() for p in clf.parameters())
 
-    bobot_sampel = None
-    if args.bobot_pengecoh > 1.0:
-        bobot_sampel = torch.as_tensor(
-            [args.bobot_pengecoh if u in {"halo teman", "meja makan"} else 1.0 for u in uc_tr],
-            dtype=torch.float32,
-        )
-        # Dataset TensorDataset membawa indeks untuk menjaga bobot sejajar saat shuffle.
-        # Bobot diintegrasikan melalui loss berbobot dalam helper di bawah.
     latih_classifier(
         clf=clf,
         feat_tr=feat_tr,
@@ -496,7 +472,6 @@ def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray
         pos_weight=pos_weight,
         patience=args.patience,
         device=device,
-        bobot_sampel=bobot_sampel,
     )
 
     if args.joint_finetune:
@@ -521,50 +496,82 @@ def latih_dan_prediksi(args: argparse.Namespace) -> tuple[np.ndarray, np.ndarray
         feat_va, _ = rakit_fitur(z_va, err_va, pakai_error=pakai_error, err_stats=err_stats)
 
     clf.eval()
+    thr = float(getattr(args, "threshold", 0.5))
     with torch.no_grad():
         prob_val = torch.sigmoid(clf(feat_va.to(device)).squeeze(1)).cpu().numpy()
-        pred_val = (prob_val >= 0.5).astype(np.int64)
+        pred_val = (prob_val >= thr).astype(np.int64)
 
-        pred_test = None
+        if X_te is not None:
+            z_te, err_te = ekstrak_fitur_ae(ae, X_te, args.batch, device)
+            feat_te, _ = rakit_fitur(z_te, err_te, pakai_error=pakai_error, err_stats=err_stats)
+            prob_test = torch.sigmoid(clf(feat_te.to(device)).squeeze(1)).cpu().numpy()
+            pred_test = (prob_test >= thr).astype(np.int64)
+        else:
+            pred_test = None
 
-    # Statistik batas rekonstruksi & metrik Tim 3 (recall + FAH)
+    # Statistik batas rekonstruksi & metrik Tim 3 (recall + salah picu pengecoh + FAH)
     err_pos = float(err_va[y_va == 1, 0].mean().item()) if (y_va == 1).any() else 0.0
     err_neg = float(err_va[y_va == 0, 0].mean().item()) if (y_va == 0).any() else 0.0
-    tp = int(((pred_val == 1) & (y_va == 1)).sum())
-    fn = int(((pred_val == 0) & (y_va == 1)).sum())
-    fp = int(((pred_val == 1) & (y_va == 0)).sum())
-    n_neg_va = int((y_va == 0).sum())
-    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    jam_neg = n_neg_va * args.detik_per_sampel / 3600.0
-    fah = fp / jam_neg if jam_neg > 0 else 0.0
-    mask_pengecoh = np.isin(uc_va, ["halo teman", "meja makan"])
-    fp_pengecoh = int(((pred_val == 1) & mask_pengecoh).sum())
-    val_acc, val_macro_f1 = ringkas_klasifikasi(y_va, pred_val)
+    m_s2 = data.hitung_metrik_sprint2(y_va, pred_val, ucapan=ucapan_va, detik_per_sampel=args.detik_per_sampel)
 
     print(
         f"[AE-123450099] params={n_params_ae + n_params_clf} "
         f"| mse_pos={err_pos:.4f} mse_neg={err_neg:.4f}"
     )
-    print(f"[Metrik Tim 3] val_recall={recall:.4f} | val_alarm_palsu_per_jam={fah:.2f}")
+    print(
+        f"[Metrik Tim 3] val_recall={m_s2['recall']:.4f} | salah_picu_pengecoh={m_s2['salah_picu_pengecoh']:.4f} "
+        f"({m_s2['fp_pengecoh']}/{m_s2['n_pengecoh']}) | val_acc={m_s2['acc']:.4f} | val_f1={m_s2['macro_f1']:.4f} "
+        f"| val_alarm_palsu_per_jam={m_s2['fah']:.2f}"
+    )
 
-    info = {
+    info: dict = {
         "n_params": float(n_params_ae + n_params_clf),
-        "n_val": int(len(y_va)),
-        "val_recall": recall,
-        "val_fah": fah,
-        "val_salah_picu_pengecoh": fp_pengecoh / max(int(mask_pengecoh.sum()), 1),
-        "val_fp_pengecoh": fp_pengecoh,
-        "val_n_pengecoh": int(mask_pengecoh.sum()),
-        "val_acc": val_acc,
-        "val_macro_f1": val_macro_f1,
-        "durasi_detik": round(time.perf_counter() - t0, 2),
+        "val_recall": m_s2["recall"],
+        "val_salah_picu_pengecoh": m_s2["salah_picu_pengecoh"],
+        "val_salah_picu_latar": m_s2["salah_picu_latar"],
+        "val_acc": m_s2["acc"],
+        "val_macro_f1": m_s2["macro_f1"],
+        "val_fah": m_s2["fah"],
+        "prob_val": prob_val,
+        "y_va": y_va,
+        "ucapan_va": ucapan_va,
     }
+    if getattr(args, "ukur_onnx", False):
+        class AEClassifierWrapper(nn.Module):
+            def __init__(self, ae_mod, clf_mod, mu_e, sd_e, use_err):
+                super().__init__()
+                self.ae = ae_mod
+                self.clf = clf_mod
+                self.use_err = use_err
+                if mu_e is not None:
+                    self.register_buffer("mu_e", mu_e)
+                    self.register_buffer("sd_e", sd_e)
+
+            def forward(self, x):
+                z, x_hat = self.ae(x)
+                if self.use_err:
+                    e_mse = ((x_hat - x) ** 2).mean(dim=(1, 2, 3))
+                    e_mae = (x_hat - x).abs().mean(dim=(1, 2, 3))
+                    err_v = (torch.stack([e_mse, e_mae], dim=1) - self.mu_e) / self.sd_e
+                    feat = torch.cat([z, err_v], dim=1)
+                else:
+                    feat = z
+                return self.clf(feat)
+
+        mu_e, sd_e = err_stats if (pakai_error and err_stats is not None) else (None, None)
+        wrapper = AEClassifierWrapper(ae, clf, mu_e, sd_e, pakai_error)
+        tmp_onnx = AKAR / "results" / NIM / "_tmp_ae.onnx"
+        info["onnx"] = data.ukur_onnx_cpu(wrapper, (1, 1, X_tr.shape[2], X_tr.shape[3]), tmp_onnx)
+        if tmp_onnx.exists():
+            tmp_onnx.unlink()
+        print(f"[ONNX AE] {info['onnx']}", flush=True)
     return pred_val, pred_test, info
 
 
 def bangun_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Jalur AE (123450099) - Kata bangun 'Halo Meja'")
     ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
     ap.add_argument("--perangkat", default="cpu laptop")
     ap.add_argument("--latent-dim", type=int, default=16)
     ap.add_argument("--lr-ae", type=float, default=1e-3)
@@ -576,14 +583,13 @@ def bangun_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--weight-decay", type=float, default=1e-4)
     ap.add_argument("--patience", type=int, default=6)
+    ap.add_argument("--threshold", type=float, default=0.55)
     ap.add_argument("--tanpa-denoising", action="store_true", help="ablation: matikan denoising & SpecAugment")
     ap.add_argument("--tanpa-error", action="store_true", help="ablation: hanya pakai z tanpa error rekonstruksi")
     ap.add_argument("--joint-finetune", action="store_true", help="ablation: fine-tuning bersama AE + classifier")
+    ap.add_argument("--sebelum-koreksi", action="store_true", help="ablation: protokol Sprint 1 sebelum koreksi")
+    ap.add_argument("--ukur-onnx", action="store_true")
     ap.add_argument("--detik-per-sampel", type=float, default=1.0)
-    ap.add_argument("--geser", type=int, choices=[0, 2], default=data.mode_geser(),
-                    help="0=label/audio apa adanya (A0), 2=koreksi label Sprint 1 (A1)")
-    ap.add_argument("--bobot-pengecoh", type=float, default=1.0,
-                    help="bobot loss negatif halo teman/meja makan; >1 adalah K1")
     return ap
 
 
@@ -593,28 +599,35 @@ def main() -> None:
     t0 = time.time()
     pred_val, pred_test, _ = latih_dan_prediksi(args)
     durasi = time.time() - t0
+    if args.sebelum_koreksi:
+        return
 
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "pred_val.npy", np.asarray(pred_val))
 
-    # Koreksi +2 membuat validasi berisi 30 pasangan label/audio, sementara
-    # protokol mentah berisi 32. Catat metrik dari pasangan yang benar-benar diuji.
-    metrik = {
-        "val_acc": round(float(_["val_acc"]), 6),
-        "val_macro_f1": round(float(_["val_macro_f1"]), 6),
-        "val_recall": round(float(_["val_recall"]), 6),
-        "val_salah_picu_pengecoh": round(float(_["val_salah_picu_pengecoh"]), 6),
-    }
-    hasil = {
-        "metrik": metrik, "seed": int(args.seed),
-        "data_hash": data.sidik_data(),
-        "geser": data.mode_geser(args.geser),
-        "perangkat": args.perangkat, "model": JALUR,
-        "n_val": int(_["n_val"]), "n_test": 0, "durasi_detik": round(durasi, 1),
-    }
-    (out / "metrics.json").write_text(json.dumps(hasil, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps(hasil["metrik"], ensure_ascii=False), "->", out / "metrics.json")
+    perintah = [
+        sys.executable,
+        "-m",
+        "src.common.evaluate",
+        "--nim",
+        NIM,
+        "--model",
+        JALUR,
+        "--seed",
+        str(args.seed),
+        "--pred-val",
+        str(out / "pred_val.npy"),
+        "--durasi",
+        f"{durasi:.1f}",
+        "--perangkat",
+        args.perangkat,
+    ]
+    if pred_test is not None:
+        np.save(out / "pred_test.npy", np.asarray(pred_test))
+        perintah += ["--pred-test", str(out / "pred_test.npy")]
+
+    subprocess.run(perintah, check=True, cwd=AKAR)
 
 
 if __name__ == "__main__":
