@@ -1,8 +1,6 @@
 # AI_LOG — Tim 3 (PRISMA)
 
-Satu baris per pemakaian AI yang bermakna (ChatGPT, Claude, Copilot, Bravais, dan sejenisnya).
-Ringkas dan jujur; transkrip penuh tidak diminta. Yang dinilai bukan "pakai AI atau tidak",
-melainkan "mengerti atau tidak" — isi kolom terakhir dengan apa yang Anda ubah dari keluarannya.
+Satu baris per pemakaian AI (ChatGPT, Claude, Copilot, Bravais, dan sejenisnya).
 
 | Tanggal | Siapa (NIM) | Alat | Untuk apa | Apa yang diubah dari keluarannya |
 |---|---|---|---|---|
